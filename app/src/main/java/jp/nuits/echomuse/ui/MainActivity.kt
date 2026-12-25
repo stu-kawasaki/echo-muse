@@ -22,6 +22,7 @@ import android.graphics.RectF
 import android.graphics.SurfaceTexture
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
@@ -34,6 +35,7 @@ import android.text.TextUtils
 import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.TextureView
@@ -542,6 +544,10 @@ class MainActivity : Activity() {
         rootFrame.addView(dimScrimView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         setContentView(rootFrame)
+        // Without a focused view, Android spends the first DPAD key after a touch on restoring focus.
+        rootFrame.isFocusableInTouchMode = true
+        rootFrame.defaultFocusHighlightEnabled = false
+        rootFrame.requestFocus()
         updateClockText()
     }
 
@@ -581,6 +587,27 @@ class MainActivity : Activity() {
         setPadding(14, 0, 14, 0)
         contentDescription = description
         setOnClickListener { action() }
+    }
+
+    // The R1 scroll wheel arrives as DPAD up/down key presses, one per notch.
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val direction = when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> AudioManager.ADJUST_RAISE
+            KeyEvent.KEYCODE_DPAD_DOWN -> AudioManager.ADJUST_LOWER
+            else -> return super.dispatchKeyEvent(event)
+        }
+        if (event.action == KeyEvent.ACTION_DOWN) adjustVolume(direction)
+        return true
+    }
+
+    // Neither the app nor the SDK changes the audio mode, so calls normally play on the media stream.
+    private fun adjustVolume(direction: Int) {
+        val audio = getSystemService(AudioManager::class.java) ?: return
+        val stream = when (audio.mode) {
+            AudioManager.MODE_IN_COMMUNICATION, AudioManager.MODE_IN_CALL -> AudioManager.STREAM_VOICE_CALL
+            else -> AudioManager.STREAM_MUSIC
+        }
+        audio.adjustStreamVolume(stream, direction, AudioManager.FLAG_SHOW_UI)
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
