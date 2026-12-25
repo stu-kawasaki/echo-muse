@@ -412,8 +412,8 @@ class MainActivity : Activity() {
             setTextColor(ink)
             background = roundedBg(mint, 25f)
             setPadding(24, 12, 24, 12)
-            maxWidth = 864
-            maxLines = 2
+            maxWidth = 432
+            maxLines = 3
             ellipsize = android.text.TextUtils.TruncateAt.END
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
@@ -565,7 +565,12 @@ class MainActivity : Activity() {
         setCompoundDrawables(image, null, null, null)
     }
 
-    // Pixel coordinates match the fixed 960x480 Echo Show panel.
+    // Shrinks long text just enough to stay inside its fixed box; text that fits keeps its full size.
+    private fun TextView.fit(minSize: Int) = apply {
+        setAutoSizeTextTypeUniformWithConfiguration(minSize, textSize.toInt(), 1, TypedValue.COMPLEX_UNIT_PX)
+    }
+
+    // Pixel coordinates match the fixed 480x640 portrait panel of the R1.
     private fun FrameLayout.place(view: View, x: Int, y: Int, w: Int, h: Int) {
         addView(view, FrameLayout.LayoutParams(w, h).apply { leftMargin = x; topMargin = y })
     }
@@ -598,30 +603,30 @@ class MainActivity : Activity() {
             icon(R.drawable.ic_wave, 34, mint)
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             maxLines = 1
-        }, 36, 24, 240, 54)
+        }, 24, 16, 300, 54)
         place(roundButton(R.drawable.ic_gear, getString(R.string.cd_settings)) {
             renderSettings(EchoMuseRuntime.state.value)
             settingsOverlay.visibility = View.VISIBLE
-        }, 866, 24, 54, 54)
-        place(label(getString(R.string.suspended_title), 46, true), 0, 91, 960, 66)
-        place(label(getString(R.string.suspended_subtitle), 30), 0, 170, 960, 54)
-        place(label("muse.ai", 88, true).apply { setTextColor(mint) }, 0, 230, 960, 114)
-        place(label(getString(R.string.suspended_footer), 24), 0, 383, 960, 48)
+        }, 402, 16, 54, 54)
+        place(label(getString(R.string.suspended_title), 46, true).fit(28), 20, 120, 440, 70)
+        place(label(getString(R.string.suspended_subtitle), 30).fit(20), 20, 206, 440, 90)
+        place(label("muse.ai", 88, true).apply { setTextColor(mint) }, 0, 322, 480, 114)
+        place(label(getString(R.string.suspended_footer), 24).fit(18), 20, 468, 440, 110)
     }
 
     private fun buildStandbyLayout() = FrameLayout(this).apply {
         val lake = ImageView(context).apply {
             setImageResource(R.drawable.lake)
-            scaleType = ImageView.ScaleType.FIT_XY
-            translationX = 55f
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            translationX = 30f
         }
-        place(lake, -67, -34, 1094, 548)
+        place(lake, -40, -34, 560, 708)
+        // Keeps the clock readable against the bright part of the sky.
         val shade = View(context).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(0x000A1536, 0x9E0A1536.toInt(), 0xBB0B1639.toInt()))
-            alpha = 0f
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xBB0B1639.toInt(), 0x800A1536.toInt(), 0x000A1536))
         }
-        place(shade, 240, 0, 720, 480)
+        addView(shade, MATCH_PARENT, MATCH_PARENT)
         val panel = FrameLayout(context).apply { clipChildren = false }
         addView(panel, MATCH_PARENT, MATCH_PARENT)
         val brand = LinearLayout(context).apply {
@@ -636,36 +641,36 @@ class MainActivity : Activity() {
             micState = label("", 17, true).apply { setPadding(12, 0, 0, 0) }
             addView(micState)
         }
-        panel.place(brand, 40, 28, 310, 54)
+        panel.place(brand, 24, 16, 304, 54)
         standbyNightBtn = roundButton(R.drawable.ic_moon, getString(R.string.cd_night_mode)) { EchoMuseRuntime.toggleNightDim() }
-        panel.place(standbyNightBtn, 356, 28, 54, 54)
+        panel.place(standbyNightBtn, 336, 16, 54, 54)
         val gear = roundButton(R.drawable.ic_gear, getString(R.string.cd_settings)) {
             walk.stop()
             renderSettings(EchoMuseRuntime.state.value)
             settingsOverlay.visibility = View.VISIBLE
         }
-        panel.place(gear, 424, 28, 54, 54)
+        panel.place(gear, 402, 16, 54, 54)
         val clock = FrameLayout(context).apply {
             clockTextView = label("", 144).apply {
                 typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
                 letterSpacing = -0.04f
-                gravity = Gravity.START or Gravity.CENTER_VERTICAL
             }
-            place(clockTextView, 0, 0, 420, 170)
-            dateTextView = label("", 26).apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL }
-            place(dateTextView, 9, 157, 410, 42)
-            pinnedNoticeView = label("", 17).apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL }
-            place(pinnedNoticeView, 9, 200, 426, 56)
+            place(clockTextView, 0, 0, 432, 170)
+            dateTextView = label("", 26)
+            place(dateTextView, 0, 142, 432, 34)
+            pinnedNoticeView = label("", 17).apply {
+                maxLines = 3
+                ellipsize = TextUtils.TruncateAt.END
+            }
+            place(pinnedNoticeView, 0, 176, 432, 62)
         }
-        panel.place(clock, 35, 105, 440, 256)
-        clock.pivotY = 105f
-        clock.pivotX = 172f
+        panel.place(clock, 24, 58, 432, 238)
         val portrait = FrameLayout(context).apply {
-            background = roundedBg(0x17FFFFFF, 224f)
+            background = roundedBg(0x17FFFFFF, 128f)
         }
-        panel.place(portrait, 496, 16, 448, 448)
-        val rim = View(context).apply { background = roundedBg(0x75FFFFFF, 214f) }
-        portrait.place(rim, 10, 10, 428, 428)
+        panel.place(portrait, 112, 292, 256, 256)
+        val rim = View(context).apply { background = roundedBg(0x75FFFFFF, 122f) }
+        portrait.place(rim, 6, 6, 244, 244)
         standbyPrimaryCard = object : FrameLayout(context) {
             override fun dispatchTouchEvent(event: MotionEvent): Boolean {
                 if (event.actionMasked == MotionEvent.ACTION_DOWN &&
@@ -673,19 +678,19 @@ class MainActivity : Activity() {
                 return super.dispatchTouchEvent(event)
             }
         }.apply {
-            background = roundedBg(Color.WHITE, 210f)
-            outlineProvider = roundedOutline(210f)
+            background = roundedBg(Color.WHITE, 119f)
+            outlineProvider = roundedOutline(119f)
             clipToOutline = true
             contentDescription = getString(R.string.cd_talk_with_muse)
         }
-        portrait.place(standbyPrimaryCard, 14, 14, 420, 420)
+        portrait.place(standbyPrimaryCard, 9, 9, 238, 238)
         standbyAvatarImage = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
-        standbyPrimaryCard.place(standbyAvatarImage, 19, 38, 382, 382)
+        standbyPrimaryCard.place(standbyAvatarImage, 11, 22, 216, 216)
         standbyAvatarVideo = avatarVideo()
-        standbyPrimaryCard.place(standbyAvatarVideo, 19, 38, 382, 382)
-        standbyPrimaryTitle = label("", 23, true).apply {
+        standbyPrimaryCard.place(standbyAvatarVideo, 11, 22, 216, 216)
+        standbyPrimaryTitle = label("", 23, true).fit(14).apply {
             setTextColor(ink)
-            setPadding(44, 0, 44, 0)
+            setPadding(34, 34, 34, 34)
         }
         standbyPrimaryCard.addView(standbyPrimaryTitle, MATCH_PARENT, MATCH_PARENT)
         talk = label("", 25, true).apply {
@@ -693,8 +698,8 @@ class MainActivity : Activity() {
             maxLines = 1
             setOnClickListener { standbyPrimaryCard.performClick() }
         }
-        panel.place(talk, 40, 372, 438, 74)
-        walk = StandbyMotion(panel, lake, shade, portrait, clock, talk, listOf(gear, standbyNightBtn, brand))
+        panel.place(talk, 24, 554, 432, 68)
+        walk = StandbyMotion(panel, lake, portrait, clock, talk, listOf(gear, standbyNightBtn, brand))
     }
 
     private fun buildCallLayout() = FrameLayout(this).apply {
@@ -706,25 +711,25 @@ class MainActivity : Activity() {
             ellipsize = TextUtils.TruncateAt.END
             icon(R.drawable.ic_wave, 34, mint)
         }
-        place(callName, 484, 28, 236, 54)
+        place(callName, 24, 266, 226, 40)
         callMode = label("", 18).apply {
             setTextColor(0xFFB4C1DF.toInt())
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             maxLines = 1
         }
-        place(callMode, 724, 28, 196, 54)
+        place(callMode, 254, 266, 202, 40)
         val orb = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             gradientType = GradientDrawable.RADIAL_GRADIENT
-            gradientRadius = 396f
+            gradientRadius = 230f
             setGradientCenter(.65f, .28f)
             colors = intArrayOf(0xFFD3FFF7.toInt(), 0xFF47C9D6.toInt(), 0xFF6158C7.toInt(), 0xFFFFABAF.toInt())
         }
         val callBodyFrame = FrameLayout(context).apply {
-            outlineProvider = roundedOutline(210f)
+            outlineProvider = roundedOutline(121f)
             clipToOutline = true
         }
-        place(callBodyFrame, 30, 30, 420, 420)
+        place(callBodyFrame, 119, 18, 242, 242)
         callLiveVideoView = TextureView(context).apply {
             visibility = View.GONE
             surfaceTextureListener = object : TextureView.SurfaceTextureListener {
@@ -756,23 +761,25 @@ class MainActivity : Activity() {
         }
         val videoBackdrop = View(context).apply { setBackgroundColor(Color.WHITE) }
         callBodyFrame.addView(videoBackdrop, MATCH_PARENT, MATCH_PARENT)
-        callBodyFrame.place(callLiveVideoView, 35, 35, 350, 350)
+        callBodyFrame.place(callLiveVideoView, 20, 20, 202, 202)
         callLiveVideoCover = View(context).apply { setBackgroundColor(Color.WHITE) }
         callBodyFrame.addView(callLiveVideoCover, MATCH_PARENT, MATCH_PARENT)
         callAvatarImage = ImageView(context).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
             setBackgroundColor(Color.WHITE)
         }
-        callBodyFrame.place(callAvatarImage, 19, 38, 382, 382)
+        callBodyFrame.place(callAvatarImage, 11, 22, 220, 220)
         callAvatarVideo = avatarVideo()
-        callBodyFrame.place(callAvatarVideo, 19, 38, 382, 382)
+        callBodyFrame.place(callAvatarVideo, 11, 22, 220, 220)
         stageVisualizer = StageVisualizerView(context).apply { background = orb }
         callBodyFrame.addView(stageVisualizer, MATCH_PARENT, MATCH_PARENT)
         callHeaderText = label("", 23, true).apply {
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             setTextColor(mint)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
         }
-        place(callHeaderText, 484, 88, 436, 58)
+        place(callHeaderText, 24, 306, 432, 36)
         captionScrollView = ScrollView(context).apply {
             setPadding(0, 6, 0, 6)
             isVerticalScrollBarEnabled = true
@@ -785,22 +792,22 @@ class MainActivity : Activity() {
                 false
             }
             captionTextView = TextView(context).apply {
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
-                setLineSpacing(dp(6).toFloat(), 1.15f)
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, 28f)
+                setLineSpacing(6f, 1.15f)
                 setTextColor(0xFFFFFFFF.toInt())
             }
             addView(captionTextView, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
-        place(captionScrollView, 484, 146, 436, 220)
+        place(captionScrollView, 24, 344, 432, 206)
         jumpLatestBtn = TextView(context).apply {
             text = getString(R.string.call_jump_latest)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, 18f)
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(0xFF0B0E14.toInt())
             gravity = Gravity.CENTER
             maxLines = 1
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            background = roundedBg(0xFF38BDF8.toInt(), dp(20).toFloat())
+            setPadding(14, 0, 14, 0)
+            background = roundedBg(0xFF38BDF8.toInt(), 22f)
             visibility = View.GONE
             setOnClickListener {
                 userScrolledUp = false
@@ -808,7 +815,7 @@ class MainActivity : Activity() {
                 captionScrollView.post { captionScrollView.fullScroll(View.FOCUS_DOWN) }
             }
         }
-        place(jumpLatestBtn, 739, 308, 176, 54)
+        place(jumpLatestBtn, 312, 502, 140, 44)
         bargeInBtn = label(getString(R.string.call_barge_in), 22, true).apply {
             setTextColor(ink)
             background = roundedBg(mint, 32f)
@@ -816,7 +823,7 @@ class MainActivity : Activity() {
                 if (EchoMuseRuntime.state.value.callPhase == CallPhase.SPEAKING) EchoMuseRuntime.bargeInCall()
             }
         }
-        place(bargeInBtn, 484, 382, 190, 64)
+        place(bargeInBtn, 24, 558, 208, 64)
         val hangup = label(getString(R.string.call_hangup), 23, true).apply {
             background = roundedBg(0xFFFA686D.toInt(), 32f)
             setTextColor(0xFF240D14.toInt())
@@ -824,38 +831,42 @@ class MainActivity : Activity() {
             setPadding(30, 0, 30, 0)
             setOnClickListener { EchoMuseRuntime.hangupCall() }
         }
-        place(hangup, 766, 382, 154, 64)
+        place(hangup, 248, 558, 208, 64)
     }
 
     private fun buildSetupLayout() = FrameLayout(this).apply {
         visibility = View.GONE
         setupStepHeader = label("", 30, true).apply { gravity = Gravity.CENTER_VERTICAL }
-        place(setupStepHeader, 40, 28, 750, 54)
+        place(setupStepHeader, 24, 16, 366, 54)
         setupCloseBtn = roundButton(R.drawable.ic_close, getString(R.string.cd_back_to_standby)) { EchoMuseRuntime.openSetupStep(null) }
-        place(setupCloseBtn, 866, 28, 54, 54)
-        setupTitle = label("", 26, true)
-        place(setupTitle, 40, 94, 880, 44)
-        setupStatus = label("", 20).apply { setTextColor(mint) }
-        place(setupStatus, 40, 140, 880, 74)
-        setupHelpTitle = label("", 20, true)
-        place(setupHelpTitle, 40, 218, 880, 36)
-        setupHelp = label("", 19).apply {
+        place(setupCloseBtn, 402, 16, 54, 54)
+        setupTitle = label("", 26, true).fit(18)
+        place(setupTitle, 24, 78, 432, 44)
+        setupStatus = label("", 20).fit(15).apply { setTextColor(mint) }
+        place(setupStatus, 24, 126, 432, 100)
+        setupHelpTitle = label("", 20, true).fit(16)
+        place(setupHelpTitle, 24, 232, 432, 50)
+        setupHelp = label("", 19).fit(15).apply {
             setTextColor(0xFFD4DAEF.toInt())
             setLineSpacing(6f, 1f)
         }
-        place(setupHelp, 40, 256, 880, 108)
-        val actions = LinearLayout(context).apply { gravity = Gravity.CENTER }
-        setupSecondaryBtn = label("", 20, true).apply {
-            background = roundedBg(0x12FFFFFF, 30f, 0x2BFFFFFF, 1)
-            setPadding(26, 0, 26, 0)
+        place(setupHelp, 24, 286, 432, 194)
+        // Stacked because the longest pair of button labels does not fit side by side in 432 px.
+        val actions = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.BOTTOM
         }
-        actions.addView(setupSecondaryBtn, LinearLayout.LayoutParams(WRAP_CONTENT, 60).apply { marginEnd = 16 })
         setupPrimaryBtn = label("", 20, true).apply {
             setTextColor(ink)
             setPadding(30, 0, 30, 0)
         }
-        actions.addView(setupPrimaryBtn, WRAP_CONTENT, 60)
-        place(actions, 40, 380, 880, 60)
+        actions.addView(setupPrimaryBtn, MATCH_PARENT, 60)
+        setupSecondaryBtn = label("", 20, true).apply {
+            background = roundedBg(0x12FFFFFF, 30f, 0x2BFFFFFF, 1)
+            setPadding(26, 0, 26, 0)
+        }
+        actions.addView(setupSecondaryBtn, LinearLayout.LayoutParams(MATCH_PARENT, 60).apply { topMargin = 14 })
+        place(actions, 24, 488, 432, 134)
     }
 
     private fun buildSettingsOverlay() = FrameLayout(this).apply {
@@ -865,13 +876,14 @@ class MainActivity : Activity() {
         isClickable = true
         place(label(getString(R.string.settings_title), 30, true).apply {
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
-        }, 40, 28, 400, 54)
-        place(roundButton(R.drawable.ic_close, getString(R.string.cd_close)) { overlay.visibility = View.GONE }, 866, 28, 54, 54)
+        }, 24, 16, 360, 54)
+        place(roundButton(R.drawable.ic_close, getString(R.string.cd_close)) { overlay.visibility = View.GONE }, 402, 16, 54, 54)
+        // Each row has its title on the first line and right-aligned controls on the second.
         fun row(title: String, y: Int): LinearLayout {
-            val line = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-            line.addView(label(title, 22).apply { gravity = Gravity.CENTER_VERTICAL }, LinearLayout.LayoutParams(0, 62, 1f))
-            place(line, 40, y, 880, 64)
-            if (y > 82) place(View(context).apply { setBackgroundColor(0x21FFFFFF) }, 40, y, 880, 1)
+            if (y > 80) place(View(context).apply { setBackgroundColor(0x21FFFFFF) }, 24, y, 432, 1)
+            place(label(title, 22).apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL }, 24, y + 5, 432, 32)
+            val line = LinearLayout(context).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL }
+            place(line, 24, y + 37, 432, 50)
             return line
         }
         fun LinearLayout.option(name: String, action: () -> Unit): TextView {
@@ -883,12 +895,12 @@ class MainActivity : Activity() {
             addView(button, LinearLayout.LayoutParams(WRAP_CONTENT, 48).apply { marginStart = 14 })
             return button
         }
-        chatButton = row(getString(R.string.settings_row_chat), 82).option("") { showChatPicker() }.apply {
-            maxWidth = 590
+        chatButton = row(getString(R.string.settings_row_chat), 80).option("") { showChatPicker() }.apply {
+            maxWidth = 418
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
-        val modes = row(getString(R.string.settings_row_call_mode), 146)
+        val modes = row(getString(R.string.settings_row_call_mode), 170)
         modeButtons = listOf(getString(R.string.settings_mode_voice), getString(R.string.settings_mode_video)).mapIndexed { index, name ->
             modes.option(name) {
                 if (EchoMuseRuntime.state.value.videoCallEnabled != (index == 1)) EchoMuseRuntime.toggleVideoCallMode()
@@ -901,8 +913,8 @@ class MainActivity : Activity() {
             switchMinWidth = 70
             setOnClickListener { EchoMuseRuntime.setWakeWordEnabled(isChecked) }
         }
-        row(getString(R.string.settings_row_wake), 210).addView(wakeSwitch, 80, 60)
-        val sensitivity = row(getString(R.string.settings_row_sensitivity), 274)
+        row(getString(R.string.settings_row_wake), 260).addView(wakeSwitch, 80, 50)
+        val sensitivity = row(getString(R.string.settings_row_sensitivity), 350)
         sensitivityButtons = mapOf(
             WakeSensitivity.LOW to getString(R.string.settings_sensitivity_low),
             WakeSensitivity.DEFAULT to getString(R.string.settings_sensitivity_default),
@@ -910,16 +922,24 @@ class MainActivity : Activity() {
         ).mapValues { (level, name) ->
             sensitivity.option(name) { EchoMuseRuntime.setWakeSensitivity(level) }
         }
-        val pairing = row(getString(R.string.settings_row_pairing), 338)
-        pairStatus = label("", 17).apply { setTextColor(0xFFB4C1DF.toInt()) }
-        pairing.addView(pairStatus)
+        val pairing = row(getString(R.string.settings_row_pairing), 440)
+        pairStatus = label("", 17).apply {
+            setTextColor(0xFFB4C1DF.toInt())
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        pairing.addView(pairStatus, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         pairing.option(getString(R.string.settings_action_repair)) {
             overlay.visibility = View.GONE
             EchoMuseRuntime.openSetupStep(2)
         }
-        val token = row(getString(R.string.settings_row_token), 402)
-        tokenStatus = label("", 17).apply { setTextColor(0xFFB4C1DF.toInt()) }
-        token.addView(tokenStatus)
+        val token = row(getString(R.string.settings_row_token), 530)
+        tokenStatus = label("", 17).apply {
+            setTextColor(0xFFB4C1DF.toInt())
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        }
+        token.addView(tokenStatus, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         token.option(getString(R.string.settings_action_change)) {
             overlay.visibility = View.GONE
             showTokenInputDialog()
