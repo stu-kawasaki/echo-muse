@@ -23,6 +23,26 @@ class CallRoutingTest {
         assertEquals(listOf("side-A", null, "side-B"), starts)
     }
 
+    @Test fun wakeWordStartsACallOnlyWhileTheScreenIsOn() {
+        var calls = 0
+        fun detect() = EchoMuseRuntime.reactToWakeWord(EchoMuseRuntime::isScreenOn) { calls += 1 }
+
+        try {
+            EchoMuseRuntime.onScreenBroadcast(Intent.ACTION_SCREEN_OFF)
+            assertFalse(detect())
+            assertEquals(0, calls)
+            EchoMuseRuntime.onScreenBroadcast(Intent.ACTION_SCREEN_ON)
+            assertTrue(detect())
+            assertEquals(1, calls)
+            EchoMuseRuntime.onScreenBroadcast(Intent.ACTION_SCREEN_OFF)
+            EchoMuseRuntime.onScreenBroadcast(null)
+            assertFalse(detect())
+            assertEquals(1, calls)
+        } finally {
+            EchoMuseRuntime.onScreenBroadcast(Intent.ACTION_SCREEN_ON)
+        }
+    }
+
     @Test fun callsUseOnlyTheSharedSilenceTimerAndKeepTheCaptureBacklog() = runBlocking {
         val buffer = PreRollFrameBuffer()
         buffer.pushFrame(byteArrayOf(4, 5), 0)

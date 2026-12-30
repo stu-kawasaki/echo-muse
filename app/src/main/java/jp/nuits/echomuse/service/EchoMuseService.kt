@@ -9,6 +9,7 @@ import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.media.AudioManager
@@ -292,6 +293,8 @@ object EchoMuseRuntime {
     private var avatarSyncOwnerKey: String = ""
     private var tokenRotateJob: Job? = null
     private var audioLoopJob: Job? = null
+    @Volatile
+    private var screenOff = false
 
     private val callLock = Any()
     private var nextCallGen: Long = 0L
@@ -408,6 +411,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                 val dir = File(ctx.filesDir, "musegadget")
                 storeDir = dir
                 store = GadgetStateStore(dir)
+                watchScreen(ctx)
             }
         }
         refreshStateFromDisk()
@@ -2575,7 +2579,9 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
 
                         if (woke && !isCallActive) {
                             detector.reset()
-                            startVoiceCall(fromWakeWord = true)
+                            if (!reactToWakeWord(::isScreenOn) { startVoiceCall(fromWakeWord = true) }) {
+                                Log.i(TAG, "Wake word ignored: screen is off")
+                            }
                         }
                     }
                 } catch (e: CancellationException) {
@@ -2600,6 +2606,34 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                 }
             }
         }
+    }
+
+    /** Runs once per process, on the main thread that also delivers the broadcasts. */
+    private fun watchScreen(ctx: Context) {
+        ctx.registerReceiver(
+            object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent?) = onScreenBroadcast(intent?.action)
+            },
+            IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) },
+        )
+        // Initial guess only. isInteractive stayed true while the R1 was dozing, so broadcasts decide from here on.
+        screenOff = (ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive == false
+    }
+
+    internal fun onScreenBroadcast(action: String?) {
+        when (action) {
+            Intent.ACTION_SCREEN_OFF -> screenOff = true
+            Intent.ACTION_SCREEN_ON -> screenOff = false
+        }
+    }
+
+    internal fun isScreenOn(): Boolean = !screenOff
+
+    /** Only the power button may wake the device, so a detection while the screen is off is dropped. */
+    internal fun reactToWakeWord(isScreenOn: () -> Boolean, startCall: () -> Unit): Boolean {
+        if (!isScreenOn()) return false
+        startCall()
+        return true
     }
 
     private fun isNetworkOnline(): Boolean {
