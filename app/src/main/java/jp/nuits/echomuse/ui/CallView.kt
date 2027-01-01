@@ -26,9 +26,9 @@ internal class CallView(context: Context) : FrameLayout(context) {
     val orb = TurnOrb(context, showMark = false)
     private val name = context.text("", 24, Tone.text2, bold = true)
     private val mode = context.text("", 18, Tone.text3, gravity = Gravity.END or Gravity.CENTER_VERTICAL)
-    private val say = context.text("", 24, bold = true).apply { accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
-    private val big = context.text("", 42, bold = true, lines = 2, lineHeight = 55, gravity = Gravity.START)
-    private val hint = context.text("", 20, Tone.text2, lines = 2, lineHeight = 32, gravity = Gravity.START)
+    private val say = context.text("", 24, bold = true, gravity = Gravity.CENTER).apply { accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
+    private val big = context.text("", 42, bold = true, lines = 2, lineHeight = 55, gravity = Gravity.CENTER_HORIZONTAL)
+    private val hint = context.text("", 20, Tone.text2, lines = 3, lineHeight = 32, gravity = Gravity.CENTER_HORIZONTAL)
     private val caption = context.text("", 28, lines = Int.MAX_VALUE, lineHeight = 41, gravity = Gravity.START)
         .apply { ellipsize = null }
     private val scroll = FadingScroll(context)
@@ -48,16 +48,16 @@ internal class CallView(context: Context) : FrameLayout(context) {
     private var lastUserParts = emptyList<IntRange>()
 
     init {
-        addView(orb, LayoutParams(TurnOrb.WIDTH, TurnOrb.HEIGHT))
-        place(name, 484, 28, 236, 54)
-        place(mode, 724, 28, 196, 54)
-        place(say, 484, 150, 436, 44)
+        placeOrb(orb, 240, 188, .54f)
+        place(name, 24, 12, 240, 44)
+        place(mode, 272, 12, 184, 44)
+        place(say, 24, 318, 432, 44)
         place(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            addView(big, LinearLayout.LayoutParams(436, LinearLayout.LayoutParams.WRAP_CONTENT))
-            addView(hint, LinearLayout.LayoutParams(436, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = 10 })
-        }, 484, 202, 436, 170)
-        scroll.addView(caption, LayoutParams(436, LayoutParams.WRAP_CONTENT))
+            addView(big, LinearLayout.LayoutParams(Screen.INNER, LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(hint, LinearLayout.LayoutParams(Screen.INNER, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = 10 })
+        }, 24, 370, 432, 220)
+        scroll.addView(caption, LayoutParams(Screen.INNER, LayoutParams.WRAP_CONTENT))
         scroll.setOnTouchListener { _, event ->
             if (event.action == MotionEvent.ACTION_MOVE) {
                 scrolledBack = scroll.canScrollVertically(1)
@@ -67,20 +67,20 @@ internal class CallView(context: Context) : FrameLayout(context) {
             }
             false
         }
-        place(scroll, 484, 206, 436, 164)
-        place(latest, 688, 382, 64, 64)
-        place(bargeIn, 484, 382, 190, 64)
+        place(scroll, 24, 366, 432, 186)
+        place(latest, 226, 562, 64, 64)
+        place(bargeIn, 24, 562, 190, 64)
         ending.addView(endsIn)
         ending.addView(
             context.text(context.getString(R.string.call_goes_on), 20, Tone.text2),
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = 6 },
         )
-        place(ending, 484, 382, 266, 64)
+        place(ending, 24, 562, 266, 64)
         place(
             context.pill(context.getString(R.string.call_hangup), 23, 154, PillStyle.END, lead = R.drawable.ic_phone, leadSize = 26) {
                 EchoMuseRuntime.hangupCall()
             },
-            766, 382, 154, 64,
+            302, 562, 154, 64,
         )
     }
 

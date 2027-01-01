@@ -14,6 +14,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import jp.nuits.echomuse.R
 import jp.nuits.echomuse.service.Turn
+import kotlin.math.roundToInt
 
 internal class StageAction(
     val label: String, val go: Boolean = false, val face: Boolean = false, val width: Int = 0, val run: () -> Unit,
@@ -58,7 +59,7 @@ internal class StageView(context: Context, private val onClose: () -> Unit) : Fr
     private val orb = TurnOrb(context)
     private val title = context.text("", 24, Tone.text2, bold = true)
     private val steps = StepsView(context)
-    private val say = context.text("", 24, bold = true).apply {
+    private val say = context.text("", 24, bold = true, gravity = Gravity.CENTER).apply {
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
     private val words = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -69,13 +70,13 @@ internal class StageView(context: Context, private val onClose: () -> Unit) : Fr
 
     init {
         isClickable = true
-        addView(orb, LayoutParams(TurnOrb.WIDTH, TurnOrb.HEIGHT))
-        place(title, 484, 28, 366, 54)
-        place(context.roundButton(R.drawable.ic_close, context.getString(R.string.cd_close)) { onClose() }, 866, 28, 54, 54)
-        place(steps, 484, 96, 436, 40)
-        place(say, 484, 150, 436, 44)
-        place(words, 484, 202, 436, 246)
-        place(actions, 484, 382, 436, 64)
+        placeOrb(orb, 240, 218, .46f)
+        place(title, 24, 12, 366, 54)
+        place(context.roundButton(R.drawable.ic_close, context.getString(R.string.cd_close)) { onClose() }, 402, 12, 54, 54)
+        place(steps, 24, 70, 432, 40)
+        place(say, 24, 326, 432, 42)
+        place(words, 24, WORDS_TOP, 432, Screen.H - 12 - WORDS_TOP)
+        place(actions, 24, ACTIONS_TOP, 432, 64)
     }
 
     fun show(next: Scene) {
@@ -85,7 +86,7 @@ internal class StageView(context: Context, private val onClose: () -> Unit) : Fr
         steps.visibility = if (next.step == null) View.GONE else View.VISIBLE
         next.step?.let { steps.show(it, next.fill) }
         showTurn(say, next.turn, next.say)
-        val key = listOf(next.big, next.name, next.hint, next.alert)
+        val key = listOf(next.big, next.name, next.hint, next.alert, next.actions.isEmpty())
         if (key != shownWords) {
             shownWords = key
             fillWords(next)
@@ -95,7 +96,7 @@ internal class StageView(context: Context, private val onClose: () -> Unit) : Fr
             shownActions = actionKey
             actions.removeAllViews()
             next.actions.forEachIndexed { i, action ->
-                val rest = 436 - next.actions.sumOf { it.width } - 14 * (next.actions.size - 1)
+                val rest = Screen.INNER - next.actions.sumOf { it.width } - 14 * (next.actions.size - 1)
                 val width = if (action.width > 0) action.width else rest
                 val pill = context.pill(
                     action.label, 22, width, if (action.go) PillStyle.GO else PillStyle.PLAIN, face = if (action.face) 34 else 0,
@@ -106,18 +107,33 @@ internal class StageView(context: Context, private val onClose: () -> Unit) : Fr
         actions.visibility = if (next.actions.isEmpty()) View.GONE else View.VISIBLE
     }
 
+    /** Long words get smaller until they end above the buttons. */
     private fun fillWords(next: Scene) {
+        val room = (if (next.actions.isEmpty()) Screen.H - 12 else ACTIONS_TOP - 8) - WORDS_TOP
+        for (scale in floatArrayOf(1f, .9f, .8f, .7f)) {
+            fillWords(next, scale)
+            words.measure(
+                MeasureSpec.makeMeasureSpec(Screen.INNER, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+            )
+            if (words.measuredHeight <= room) return
+        }
+    }
+
+    private fun fillWords(next: Scene, scale: Float) {
+        fun size(value: Int) = (value * scale).roundToInt()
         words.removeAllViews()
-        fun add(view: View) = words.addView(view, LinearLayout.LayoutParams(436, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            if (words.childCount > 0) topMargin = 10
+        fun add(view: View) = words.addView(view, LinearLayout.LayoutParams(Screen.INNER, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            if (words.childCount > 0) topMargin = size(10)
         })
         if (next.name.isNotEmpty()) {
-            val large = context.text(next.name, 64, bold = true, lineHeight = 78)
-            add(if (large.paint.measureText(next.name) <= 436f) large
-            else context.text(next.name, 35, bold = true, lines = 2, lineHeight = 43))
+            val middle = Gravity.CENTER_HORIZONTAL
+            val large = context.text(next.name, size(64), bold = true, lineHeight = size(78), gravity = middle)
+            add(if (large.paint.measureText(next.name) <= Screen.INNER) large
+            else context.text(next.name, size(35), bold = true, lines = 2, lineHeight = size(43), gravity = middle))
         }
         if (next.big.isNotEmpty()) {
-            add(context.text(hanging(next.big), 42, bold = true, lines = 3, lineHeight = 55).fit(436))
+            add(context.text(next.big, size(42), bold = true, lines = 3, lineHeight = size(55), gravity = Gravity.CENTER_HORIZONTAL).fit(Screen.INNER))
         }
         if (next.hint.isNotEmpty() || next.alert.isNotEmpty()) {
             val line = SpannableStringBuilder()
@@ -127,11 +143,14 @@ internal class StageView(context: Context, private val onClose: () -> Unit) : Fr
                 line.setSpan(StyleSpan(android.graphics.Typeface.BOLD), 0, line.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
             line.append(context.withMic(next.hint))
-            add(context.text(line, 20, Tone.text2, lines = 4, lineHeight = 32))
+            add(context.text(line, size(20).coerceAtLeast(17), Tone.text2, lines = 4, lineHeight = size(32).coerceAtLeast(29), gravity = Gravity.CENTER_HORIZONTAL))
         }
     }
 
     companion object {
+        private const val WORDS_TOP = 372
+        private const val ACTIONS_TOP = 564
+
         fun showTurn(line: android.widget.TextView, turn: Turn, words: String?) {
             val value = if (turn.speakNow || words == null) line.context.turnWords(turn) else words
             if (line.text.toString() != value) line.text = value

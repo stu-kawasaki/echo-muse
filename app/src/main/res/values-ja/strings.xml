@@ -80,7 +80,7 @@
     <string name="standby_chat_load_error">会話先の読込エラー</string>
     <string name="standby_action_repair">再ペアリングを開始</string>
     <string name="standby_action_reconnect">再接続</string>
-    <string name="standby_action_unmute_top">本体上部のボタンでマイクをON</string>
+    <string name="standby_action_unmute_top">マイクの音が届いていません</string>
     <string name="standby_action_tap_to_talk">タップして話す</string>
     <string name="standby_mic_off">マイクOFF</string>
     <string name="standby_long_press_wifi">\n長押しでWi-Fi設定</string>
@@ -203,7 +203,7 @@
     <string name="stage_no_name_hint">押すと、Museがもう一度聞きます</string>
     <string name="stage_reconnect">もう一度つなぐ</string>
     <string name="stage_muted_big">マイクを\nONにしてください</string>
-    <string name="stage_muted_hint">本体上部のボタンを押すと、続きます</string>
+    <string name="stage_muted_hint">マイクの音が届くと、続きます</string>
     <string name="stage_again">言い直す</string>
     <string name="stage_finish">完了</string>
     <string name="stage_name_decided">名前が決まりました</string>

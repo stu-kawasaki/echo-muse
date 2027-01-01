@@ -30,7 +30,15 @@ import android.widget.TextView
 import jp.nuits.echomuse.R
 import kotlin.math.roundToInt
 
-// Shared pieces of the screens. Sizes are in the 960x480 design space that MainActivity scales to the panel.
+// Shared pieces of the screens. Sizes are in the 480x640 portrait design space that MainActivity scales to the panel.
+
+/** The design space of every screen. It matches the panel of the Rabbit R1 pixel by pixel. */
+internal object Screen {
+    const val W = 480
+    const val H = 640
+    const val MARGIN = 24
+    const val INNER = W - 2 * MARGIN
+}
 
 internal object Tone {
     val mint = 0xFF9AF4E3.toInt()
@@ -265,10 +273,10 @@ internal class Backdrop(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         val image = picture(context)
-        val scale = maxOf(1128f / image.width, (height + 86f) / image.height)
+        val scale = maxOf((width + 48f) / image.width, (height + 86f) / image.height)
         val w = image.width * scale
         val h = image.height * scale
-        target.set(480f - w / 2, height / 2f - h / 2, 480f + w / 2, height / 2f + h / 2)
+        target.set(width / 2f - w / 2, height / 2f - h / 2, width / 2f + w / 2, height / 2f + h / 2)
         canvas.drawBitmap(image, null, target, paint)
         canvas.drawColor(0x88091530.toInt())
     }

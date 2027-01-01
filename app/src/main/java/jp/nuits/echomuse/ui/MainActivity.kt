@@ -16,6 +16,7 @@ import android.graphics.Outline
 import android.graphics.SurfaceTexture
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioManager
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.net.Uri
@@ -27,6 +28,7 @@ import android.text.TextUtils
 import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.TextureView
@@ -223,7 +225,7 @@ class MainActivity : Activity() {
             setTextColor(ink)
             background = roundedBg(mint, 25f)
             setPadding(24, 12, 24, 12)
-            maxWidth = 864
+            maxWidth = 432
             maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
@@ -346,21 +348,21 @@ class MainActivity : Activity() {
         rootFrame = FrameLayout(this).apply {
             setBackgroundColor(0xFF11172E.toInt())
         }
-        // The window may still be portrait here, so take the landscape size from the physical display.
+        // The window may still be landscape here, so take the portrait size from the physical display.
         val screen = android.graphics.Point().also {
             @Suppress("DEPRECATION")
             windowManager.defaultDisplay.getRealSize(it)
         }
-        val screenW = maxOf(screen.x, screen.y)
-        val screenH = minOf(screen.x, screen.y)
-        val uiScale = minOf(screenW / 960f, screenH / 480f)
-        extraH = (kotlin.math.ceil(screenH / uiScale).toInt() - 480).coerceAtLeast(0)
+        val screenW = minOf(screen.x, screen.y)
+        val screenH = maxOf(screen.x, screen.y)
+        val uiScale = minOf(screenW / Screen.W.toFloat(), screenH / Screen.H.toFloat())
         val stage = FrameLayout(this).apply {
             pivotX = 0f
             pivotY = 0f
             scaleX = uiScale
             scaleY = uiScale
-            translationX = (screenW - 960 * uiScale) / 2f
+            translationX = (screenW - Screen.W * uiScale) / 2f
+            translationY = (screenH - Screen.H * uiScale) / 2f
         }
 
         standbyContainer = buildStandbyLayout()
@@ -399,10 +401,14 @@ class MainActivity : Activity() {
         for (overlay in listOf(settings, voiceFlow, tokenEntry)) {
             stage.addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
-        rootFrame.addView(stage, FrameLayout.LayoutParams(960, 480 + extraH))
+        rootFrame.addView(stage, FrameLayout.LayoutParams(Screen.W, Screen.H))
         rootFrame.addView(dimScrimView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         setContentView(rootFrame)
+        // Without a focused view, Android spends the first DPAD key after a touch on restoring focus.
+        rootFrame.isFocusableInTouchMode = true
+        rootFrame.defaultFocusHighlightEnabled = false
+        rootFrame.requestFocus()
         updateClockText()
     }
 
@@ -426,8 +432,10 @@ class MainActivity : Activity() {
         setCompoundDrawables(image, null, null, null)
     }
 
-    // Extra design-space height on panels taller than 2:1 (0 on the Echo Show, 83 on a 1024x600 Fire 7).
-    private var extraH = 0
+    /** Long words get smaller instead of being cut off. */
+    private fun TextView.shrink(smallest: Int = 13) = apply {
+        setAutoSizeTextTypeUniformWithConfiguration(smallest, textSize.toInt(), 1, TypedValue.COMPLEX_UNIT_PX)
+    }
 
     private fun roundButton(id: Int, description: String, action: () -> Unit) = label("", 1).apply {
         background = roundedBg(0x12FFFFFF, 27f, 0x2BFFFFFF, 1)
@@ -435,6 +443,27 @@ class MainActivity : Activity() {
         setPadding(14, 0, 14, 0)
         contentDescription = description
         setOnClickListener { action() }
+    }
+
+    // The R1 scroll wheel arrives as DPAD up/down key presses, one per notch.
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val direction = when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> AudioManager.ADJUST_RAISE
+            KeyEvent.KEYCODE_DPAD_DOWN -> AudioManager.ADJUST_LOWER
+            else -> return super.dispatchKeyEvent(event)
+        }
+        if (event.action == KeyEvent.ACTION_DOWN) adjustVolume(direction)
+        return true
+    }
+
+    // Neither the app nor the SDK changes the audio mode, so calls normally play on the media stream.
+    private fun adjustVolume(direction: Int) {
+        val audio = getSystemService(AudioManager::class.java) ?: return
+        val stream = when (audio.mode) {
+            AudioManager.MODE_IN_COMMUNICATION, AudioManager.MODE_IN_CALL -> AudioManager.STREAM_VOICE_CALL
+            else -> AudioManager.STREAM_MUSIC
+        }
+        audio.adjustStreamVolume(stream, direction, AudioManager.FLAG_SHOW_UI)
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -457,29 +486,28 @@ class MainActivity : Activity() {
             icon(R.drawable.ic_wave, 34, mint)
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             maxLines = 1
-        }, 36, 24, 240, 54)
+        }, 24, 16, 304, 54)
         place(roundButton(R.drawable.ic_gear, getString(R.string.cd_settings)) {
             settings.open()
-        }, 866, 24, 54, 54)
-        place(label(getString(R.string.suspended_title), 46, true), 0, 91 + extraH / 2, 960, 66)
-        place(label(getString(R.string.suspended_subtitle), 30), 0, 170 + extraH / 2, 960, 54)
-        place(label("muse.ai", 88, true).apply { setTextColor(mint) }, 0, 230 + extraH / 2, 960, 114)
-        place(label(getString(R.string.suspended_footer), 24), 0, 383 + extraH / 2, 960, 48)
+        }, 402, 16, 54, 54)
+        place(label(getString(R.string.suspended_title), 46, true).apply { maxLines = 1 }.shrink(), 24, 150, 432, 66)
+        place(label(getString(R.string.suspended_subtitle), 26).shrink(), 24, 226, 432, 80)
+        place(label("muse.ai", 88, true).apply { setTextColor(mint) }, 24, 312, 432, 114)
+        place(label(getString(R.string.suspended_footer), 22).shrink(), 24, 436, 432, 90)
     }
 
     private fun buildStandbyLayout() = FrameLayout(this).apply {
         val lake = ImageView(context).apply {
             setImageResource(R.drawable.lake)
             scaleType = ImageView.ScaleType.CENTER_CROP
-            translationX = 55f
+            translationX = 30f
         }
-        place(lake, -67, -34, 1094, 548 + extraH)
+        place(lake, -40, -34, 560, 708)
         val shade = View(context).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(0x000A1536, 0x9E0A1536.toInt(), 0xBB0B1639.toInt()))
-            alpha = 0f
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xBB0B1639.toInt(), 0x9E0A1536.toInt(), 0x000A1536))
         }
-        place(shade, 240, 0, 720, 480 + extraH)
+        place(shade, 0, 0, 480, 320)
         val panel = FrameLayout(context).apply { clipChildren = false }
         addView(panel, MATCH_PARENT, MATCH_PARENT)
         val brand = LinearLayout(context).apply {
@@ -494,35 +522,35 @@ class MainActivity : Activity() {
             micState = label("", 17, true).apply { setPadding(12, 0, 0, 0) }
             addView(micState)
         }
-        panel.place(brand, 40, 28, 310, 54)
+        panel.place(brand, 24, 16, 304, 54)
         standbyNightBtn = roundButton(R.drawable.ic_moon, getString(R.string.cd_night_mode)) { EchoMuseRuntime.toggleNightDim() }
-        panel.place(standbyNightBtn, 356, 28, 54, 54)
+        panel.place(standbyNightBtn, 336, 16, 54, 54)
         val gear = roundButton(R.drawable.ic_gear, getString(R.string.cd_settings)) {
             walk.stop()
             settings.open()
         }
-        panel.place(gear, 424, 28, 54, 54)
+        panel.place(gear, 402, 16, 54, 54)
         val clock = FrameLayout(context).apply {
             clockTextView = label("", 144).apply {
                 typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
                 letterSpacing = -0.04f
-                gravity = Gravity.START or Gravity.CENTER_VERTICAL
             }
-            place(clockTextView, 0, 0, 420, 170)
-            dateTextView = label("", 26).apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL }
-            place(dateTextView, 9, 157, 410, 42)
-            pinnedNoticeView = label("", 17).apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL }
-            place(pinnedNoticeView, 9, 200, 426, 56)
+            place(clockTextView, 0, 0, 432, 170)
+            dateTextView = label("", 26).apply { maxLines = 1 }.shrink()
+            place(dateTextView, 0, 150, 432, 36)
+            pinnedNoticeView = label("", 18).apply {
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+            }.shrink(15)
+            place(pinnedNoticeView, 0, 188, 432, 46)
         }
-        panel.place(clock, 35, 105 + extraH / 2, 440, 256)
-        clock.pivotY = 105f
-        clock.pivotX = 172f
+        panel.place(clock, 24, 58, 432, 236)
         val portrait = FrameLayout(context).apply {
-            background = roundedBg(0x17FFFFFF, 224f)
+            background = roundedBg(0x17FFFFFF, 128f)
         }
-        panel.place(portrait, 496, 16 + extraH / 2, 448, 448)
-        val rim = View(context).apply { background = roundedBg(0x75FFFFFF, 214f) }
-        portrait.place(rim, 10, 10, 428, 428)
+        panel.place(portrait, 112, 294, 256, 256)
+        val rim = View(context).apply { background = roundedBg(0x75FFFFFF, 118f) }
+        portrait.place(rim, 10, 10, 236, 236)
         standbyRing = MuseRingView(context)
         portrait.addView(standbyRing, MATCH_PARENT, MATCH_PARENT)
         standbyPrimaryCard = object : FrameLayout(context) {
@@ -532,28 +560,28 @@ class MainActivity : Activity() {
                 return super.dispatchTouchEvent(event)
             }
         }.apply {
-            background = roundedBg(Color.WHITE, 210f)
-            outlineProvider = roundedOutline(210f)
+            background = roundedBg(Color.WHITE, 114f)
+            outlineProvider = roundedOutline(114f)
             clipToOutline = true
             contentDescription = getString(R.string.cd_talk_with_muse)
         }
-        portrait.place(standbyPrimaryCard, 14, 14, 420, 420)
+        portrait.place(standbyPrimaryCard, 14, 14, 228, 228)
         standbyAvatarImage = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
-        standbyPrimaryCard.place(standbyAvatarImage, 19, 38, 382, 382)
+        standbyPrimaryCard.place(standbyAvatarImage, 10, 21, 207, 207)
         standbyAvatarVideo = avatarVideo()
-        standbyPrimaryCard.place(standbyAvatarVideo, 19, 38, 382, 382)
-        standbyPrimaryTitle = label("", 23, true).apply {
+        standbyPrimaryCard.place(standbyAvatarVideo, 10, 21, 207, 207)
+        standbyPrimaryTitle = label("", 22, true).apply {
             setTextColor(ink)
-            setPadding(44, 0, 44, 0)
-        }
+            setPadding(28, 34, 28, 34)
+        }.shrink()
         standbyPrimaryCard.addView(standbyPrimaryTitle, MATCH_PARENT, MATCH_PARENT)
         talk = label("", 25, true).apply {
             setTextColor(ink)
             maxLines = 1
             setOnClickListener { standbyPrimaryCard.performClick() }
         }
-        panel.place(talk, 40, 372 + extraH, 438, 74)
-        walk = StandbyMotion(panel, lake, shade, portrait, clock, talk, listOf(gear, standbyNightBtn, brand))
+        panel.place(talk, 24, 558, 432, 66)
+        walk = StandbyMotion(panel, lake, portrait, clock, talk, listOf(gear, standbyNightBtn, brand))
     }
 
     private fun buildCallLayout() = FrameLayout(this).apply {
@@ -599,38 +627,42 @@ class MainActivity : Activity() {
         disc.place(callAvatarVideo, 19, 38, 382, 382)
         callClipShade = View(context).apply { setBackgroundColor(0x66000000) }
         disc.addView(callClipShade, MATCH_PARENT, MATCH_PARENT)
-        addView(callView, FrameLayout.LayoutParams(960, 480, Gravity.CENTER))
+        addView(callView, FrameLayout.LayoutParams(Screen.W, Screen.H))
     }
 
     private fun buildSetupLayout() = FrameLayout(this).apply {
         visibility = View.GONE
         setupStepHeader = label("", 30, true).apply { gravity = Gravity.CENTER_VERTICAL }
-        place(setupStepHeader, 40, 28, 750, 54)
+        setupStepHeader.apply { maxLines = 1 }.shrink()
+        place(setupStepHeader, 24, 16, 366, 54)
         setupCloseBtn = roundButton(R.drawable.ic_close, getString(R.string.cd_back_to_standby)) { EchoMuseRuntime.openSetupStep(null) }
-        place(setupCloseBtn, 866, 28, 54, 54)
-        setupTitle = label("", 26, true)
-        place(setupTitle, 40, 94 + extraH / 2, 880, 44)
-        setupStatus = label("", 20).apply { setTextColor(mint) }
-        place(setupStatus, 40, 140 + extraH / 2, 880, 74)
-        setupHelpTitle = label("", 20, true)
-        place(setupHelpTitle, 40, 218 + extraH / 2, 880, 36)
+        place(setupCloseBtn, 402, 16, 54, 54)
+        setupTitle = label("", 28, true).apply { maxLines = 1 }.shrink()
+        place(setupTitle, 24, 84, 432, 44)
+        setupStatus = label("", 21).apply { setTextColor(mint) }.shrink()
+        place(setupStatus, 24, 132, 432, 110)
+        setupHelpTitle = label("", 22, true).apply { maxLines = 1 }.shrink()
+        place(setupHelpTitle, 24, 250, 432, 36)
         setupHelp = label("", 19).apply {
             setTextColor(0xFFD4DAEF.toInt())
             setLineSpacing(6f, 1f)
+        }.shrink()
+        place(setupHelp, 24, 290, 432, 180)
+        val actions = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.BOTTOM
         }
-        place(setupHelp, 40, 256 + extraH / 2, 880, 108)
-        val actions = LinearLayout(context).apply { gravity = Gravity.CENTER }
         setupSecondaryBtn = label("", 20, true).apply {
             background = roundedBg(0x12FFFFFF, 30f, 0x2BFFFFFF, 1)
             setPadding(26, 0, 26, 0)
         }
-        actions.addView(setupSecondaryBtn, LinearLayout.LayoutParams(WRAP_CONTENT, 60).apply { marginEnd = 16 })
+        actions.addView(setupSecondaryBtn, LinearLayout.LayoutParams(MATCH_PARENT, 62).apply { bottomMargin = 12 })
         setupPrimaryBtn = label("", 20, true).apply {
             setTextColor(ink)
             setPadding(30, 0, 30, 0)
         }
-        actions.addView(setupPrimaryBtn, WRAP_CONTENT, 60)
-        place(actions, 40, 380 + extraH / 2, 880, 60)
+        actions.addView(setupPrimaryBtn, MATCH_PARENT, 62)
+        place(actions, 24, 488, 432, 136)
     }
 
     private fun updateClockText() {
@@ -742,9 +774,9 @@ class MainActivity : Activity() {
         }
         if (talk.text != action) {
             talk.text = action
-            val inset = if (blocked || st.errorSeverity != ErrorSeverity.NONE) 16 else 96
+            val inset = if (blocked || st.errorSeverity != ErrorSeverity.NONE) 16 else 80
             talk.setPadding(inset, 0, inset, 0)
-            talk.background = roundedBg(if (blocked) 0x20FFFFFF else mint, 37f)
+            talk.background = roundedBg(if (blocked) 0x20FFFFFF else mint, 33f)
             talk.setTextColor(if (blocked) Color.WHITE else ink)
             if (blocked || st.errorSeverity != ErrorSeverity.NONE) talk.setCompoundDrawables(null, null, null, null)
             else talk.icon(R.drawable.ic_mic, 30, ink)

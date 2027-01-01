@@ -25,18 +25,21 @@ internal class TokenEntryView(
 ) : FrameLayout(context) {
     private val keyboard = context.getSystemService(InputMethodManager::class.java)
     private val count = context.text("", 20, Tone.text2, gravity = Gravity.END or Gravity.CENTER_VERTICAL)
-    private val save = context.pill(context.getString(R.string.dialog_save), 22, 160, PillStyle.GO) { save() }
+    private val save = context.pill(context.getString(R.string.dialog_save), 22, 116, PillStyle.GO) { save() }
     private val field = EditText(context).apply {
         typeface = Typeface.MONOSPACE
         setTextSize(TypedValue.COMPLEX_UNIT_PX, 27f)
         setTextColor(Color.WHITE)
         background = shape(0x57000000, 20f, Tone.mint, 2)
-        setPadding(22, 0, 22, 0)
+        setPadding(18, 0, 18, 0)
         gravity = Gravity.CENTER_VERTICAL
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
             InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
         imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_DONE
         isSingleLine = true
+        // All 48 characters stay in sight on the narrow panel. The keyboard still offers "done" instead of a new line.
+        setHorizontallyScrolling(false)
+        maxLines = 3
         contentDescription = context.getString(R.string.settings_row_token)
         addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -54,11 +57,11 @@ internal class TokenEntryView(
         visibility = View.GONE
         isClickable = true
         addView(Backdrop(context), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        place(context.roundButton(R.drawable.ic_close, context.getString(R.string.cd_close)) { close() }, 24, 20, 54, 54)
-        place(context.text(context.getString(R.string.settings_row_token), 24, Tone.text2, bold = true), 92, 20, 440, 54)
-        place(count, 540, 20, 220, 54)
-        place(save, 776, 18, 160, 58)
-        place(field, 24, 92, 912, 66)
+        place(context.roundButton(R.drawable.ic_close, context.getString(R.string.cd_close)) { close() }, 24, 12, 54, 54)
+        place(context.text(context.getString(R.string.settings_row_token), 24, Tone.text2, bold = true).fit(236), 92, 12, 240, 54)
+        place(count, 24, 72, 432, 32)
+        place(save, 340, 12, 116, 54)
+        place(field, 24, 108, 432, 120)
     }
 
     fun open() {

@@ -81,7 +81,7 @@
     <string name="standby_chat_load_error">Chat load error</string>
     <string name="standby_action_repair">Start re-pairing</string>
     <string name="standby_action_reconnect">Reconnect</string>
-    <string name="standby_action_unmute_top">Turn on mic with top button</string>
+    <string name="standby_action_unmute_top">No sound from the microphone</string>
     <string name="standby_action_tap_to_talk">Tap to talk</string>
     <string name="standby_mic_off">Mic OFF</string>
     <string name="standby_long_press_wifi">\nLong-press for Wi-Fi settings</string>
@@ -204,7 +204,7 @@
     <string name="stage_no_name_hint">Tap and Muse will ask again</string>
     <string name="stage_reconnect">Connect again</string>
     <string name="stage_muted_big">Please turn on\nthe microphone</string>
-    <string name="stage_muted_hint">Press the button on top of the device to continue</string>
+    <string name="stage_muted_hint">Continues when the microphone picks up sound</string>
     <string name="stage_again">Say it again</string>
     <string name="stage_finish">Done</string>
     <string name="stage_name_decided">The name is set</string>

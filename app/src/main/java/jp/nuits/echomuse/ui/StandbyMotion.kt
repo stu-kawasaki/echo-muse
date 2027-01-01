@@ -8,7 +8,6 @@ import kotlin.random.Random
 internal class StandbyMotion(
     private val panel: View,
     private val lake: View,
-    private val shade: View,
     private val portrait: View,
     private val clock: View,
     private val talk: View,
@@ -66,15 +65,16 @@ internal class StandbyMotion(
             val x = if (left) t else 1f - t
             val lift = (minOf(t, 1 - t) * 3.8f).coerceAtMost(1f)
             val hop = if (night) 0f else kotlin.math.sin(t * Math.PI * 6).toFloat() * lift
-            lake.translationX = 55 - 110 * x
-            shade.alpha = x
-            portrait.move(-480 * x, 48 * lift + 12 * hop, 1 - .49f * lift, 3 * hop)
-            clock.move(442 * x, -104 * lift, 1 - .48f * lift, -3 * hop)
-            talk.move(442 * x, 35 * lift, 1 - .4f * lift, 0f)
+            // Portrait has no free side to walk to, so sway around the home position and come back.
+            val sway = kotlin.math.sin(t * Math.PI * 2).toFloat() * (if (left) 1 else -1)
+            lake.translationX = 30 - 60 * x
+            portrait.move(60 * sway, 12 * hop, 1 - .25f * lift, 3 * hop)
+            clock.move(-24 * sway, 0f, 1 - .2f * lift, -2 * hop)
+            talk.move(0f, 0f, 1 - .1f * lift, 0f)
             order.forEachIndexed { i, icon ->
                 val u = ((t - .045f * i) / .91f).coerceIn(0f, 1f)
-                icon.move(442 * (if (left) u else 1 - u), -14 * lift + 5 * hop,
-                    1 - .2f * lift, 6 * hop)
+                val wave = kotlin.math.sin(u * Math.PI).toFloat()
+                icon.move(0f, 5 * hop * wave, 1 - .1f * wave, 3 * hop * wave)
             }
         }
         animator.start()

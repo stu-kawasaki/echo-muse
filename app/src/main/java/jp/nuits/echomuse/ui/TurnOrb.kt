@@ -16,6 +16,7 @@ import jp.nuits.echomuse.R
 import jp.nuits.echomuse.service.Turn
 import kotlin.math.PI
 import kotlin.math.exp
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Time left, shown by the length of the ring. */
@@ -66,7 +67,7 @@ internal val Turn.textColor: Int
 
 /**
  * The big circle of every voice screen. Its ring and the mark at its bottom show whose turn it is.
- * Place it at (0, 0). The ring is centred on (240, 240) and the glow needs the room around it.
+ * Add it with [placeOrb]. The ring is centred on (240, 240), and the glow shines over the edge of this view.
  */
 internal class TurnOrb(context: Context, private val showMark: Boolean = true) : FrameLayout(context) {
     /** The round area inside the ring, 420 wide. */
@@ -79,6 +80,7 @@ internal class TurnOrb(context: Context, private val showMark: Boolean = true) :
     private val ring = RingView(context, showMark)
 
     init {
+        clipChildren = false
         addView(glow, LayoutParams(WIDTH, HEIGHT))
         place(disc, 30, 30, 420, 420)
         disc.addView(content, LayoutParams(420, 420))
@@ -93,9 +95,21 @@ internal class TurnOrb(context: Context, private val showMark: Boolean = true) :
     }
 
     companion object {
-        const val WIDTH = 532
+        const val WIDTH = 480
         const val HEIGHT = 480
     }
+}
+
+/** Puts the middle of the circle at ([centerX], [centerY]). The ring is 448 wide before scaling. */
+internal fun FrameLayout.placeOrb(orb: TurnOrb, centerX: Int, centerY: Int, scale: Float) {
+    // Only the glow may leave its view. Everything else on the screen, such as captions, must stay clipped.
+    val room = FrameLayout(context).apply { clipChildren = false }
+    place(room, 0, 0, Screen.W, Screen.H)
+    orb.pivotX = 0f
+    orb.pivotY = 0f
+    orb.scaleX = scale
+    orb.scaleY = scale
+    room.place(orb, (centerX - 240 * scale).roundToInt(), (centerY - 240 * scale).roundToInt(), TurnOrb.WIDTH, TurnOrb.HEIGHT)
 }
 
 private fun hasMark(turn: Turn) = turn.speakNow || turn == Turn.GOT || turn == Turn.MISSED

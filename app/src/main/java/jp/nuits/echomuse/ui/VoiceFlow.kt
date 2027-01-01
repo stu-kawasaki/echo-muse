@@ -3,7 +3,6 @@ package jp.nuits.echomuse.ui
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
-import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.Toast
@@ -63,7 +62,7 @@ internal class VoiceFlow(
     init {
         visibility = View.GONE
         addView(Backdrop(context), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        addView(stage, LayoutParams(960, 480, Gravity.CENTER))
+        addView(stage, LayoutParams(Screen.W, Screen.H))
     }
 
     private fun str(id: Int, vararg args: Any): String = context.getString(id, *args)

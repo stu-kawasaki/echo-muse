@@ -9,6 +9,7 @@ import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.media.AudioManager
@@ -299,6 +300,8 @@ object EchoMuseRuntime {
     )
     private val preRollBuffer = PreRollFrameBuffer()
     private val wakeCalls = WakeCallGuard()
+    @Volatile
+    private var screenOff = false
     internal var wakeEngine: WakeEngine? = null
         private set
 
@@ -465,7 +468,11 @@ object EchoMuseRuntime {
         standardLiveTestThreshold = { standardLiveTestCutoff },
         suppressLiveUntilMs = { liveTestSuppressedUntilMs },
         onLiveTelemetry = { _wakeLiveTelemetry.value = it },
-        onWake = { generation -> startVoiceCall(wakeGeneration = generation) },
+        onWake = { generation ->
+            if (!reactToWakeWord(::isScreenOn) { startVoiceCall(wakeGeneration = generation) }) {
+                Log.i(TAG, "Wake word ignored: screen is off")
+            }
+        },
     ) {
         hangupCall("input_overflow")
         _state.update {
@@ -482,11 +489,13 @@ object EchoMuseRuntime {
     private fun isCallGenActive(gen: Long): Boolean =
         gen != 0L && activeCallGen == gen
 
-    private fun deviceGuide(firstMsg: String): String = """# Amazon Echo Show 5 (2nd Gen)
+    private fun deviceGuide(firstMsg: String): String = """# Rabbit R1
 
-A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x480 touchscreen, dual-microphone array, speaker, and local wake-word detection.
+A handheld device running Echo Muse on Android with a 480x640 portrait touchscreen, microphone, speaker, side scroll wheel, and local wake-word detection.
 
 - Supports hands-free realtime voice conversations and live captions on screen.
+- The side scroll wheel adjusts the volume while Echo Muse is on screen.
+- Wake words are ignored while the screen is off. The user presses the power button to turn the screen on first.
 - Echo Muse can start realtime voice and video calls in side chats. The first text message creates the chat. Echo Muse then targets it by thread ID when starting a call. Users do not need to supply IDs. Never speak IDs.
 - When asked to use a side chat for calls, check `chat.list` for local names. For an existing name use `chat.switch`. To return to main, switch to Main. Use `chat.current` to distinguish the active call from the next one.
 - For a new side chat, ask for any missing local name and whether to use it for future calls. Explain that creation sends "$firstMsg" to the new chat and ask permission. If declined, stop. Only after explicit consent call `chat.create` with confirmed=true and select=true for a requested switch (select=false for creation only).
@@ -528,6 +537,7 @@ ${WakeCommandController.deviceGuideSection(s(R.string.wake_default, "Hey Muse"))
                 val dir = File(ctx.filesDir, "musegadget")
                 storeDir = dir
                 store = GadgetStateStore(dir)
+                watchScreen(ctx)
             }
         }
         refreshStateFromDisk()
@@ -2295,10 +2305,10 @@ ${WakeCommandController.deviceGuideSection(s(R.string.wake_default, "Hey Muse"))
     internal fun buildDeviceDescription(nodeId: String): DeviceDescription =
         DeviceDescription(
             nodeId = nodeId,
-            displayName = "Echo Show 5",
+            displayName = "Rabbit R1",
             version = MuseApi.APP_VERSION,
             modelId = "echo-show-5-cronos",
-            modelName = "Amazon Echo Show 5 2nd Gen",
+            modelName = "Rabbit R1",
             guide = deviceGuide(s(R.string.chat_first_message, ChatTargets.FIRST_MESSAGE)),
         )
 
@@ -2382,11 +2392,11 @@ ${WakeCommandController.deviceGuideSection(s(R.string.wake_default, "Hey Muse"))
             session.soundPlayCommand(player),
             Command(
                 name = "echomuse.health",
-                description = "Report muse-gadget-android sdk_version, uptime, JVM memory usage, and wake-word status on Echo Show 5.",
+                description = "Report muse-gadget-android sdk_version, uptime, JVM memory usage, and wake-word status on Rabbit R1.",
             ) { params -> invokeGuarded("echomuse.health", params) },
             Command(
                 name = "display.card",
-                description = "Show or clear a short text note on the Echo Show 5 ambient standby display.",
+                description = "Show or clear a short text note on the Rabbit R1 ambient standby display.",
                 required = mapOf(
                     "text" to Parameter(JsonType.STRING, "Note text to pin on screen, or empty string to clear."),
                 ),
@@ -2441,6 +2451,34 @@ ${WakeCommandController.deviceGuideSection(s(R.string.wake_default, "Hey Muse"))
         onBeforeStateUpdateForTest: (() -> Unit)? = null,
     ): JSONObject = if (name == NAME_SET) setNameFromMuse(params, ownerKey)
     else deviceCommands.executeDeviceCommand(name, params, ownerKey, onBeforeStateUpdateForTest)
+
+    /** Runs once per process, on the main thread that also delivers the broadcasts. */
+    private fun watchScreen(ctx: Context) {
+        ctx.registerReceiver(
+            object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent?) = onScreenBroadcast(intent?.action)
+            },
+            IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) },
+        )
+        // Initial guess only. isInteractive stayed true while the R1 was dozing, so broadcasts decide from here on.
+        screenOff = (ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive == false
+    }
+
+    internal fun onScreenBroadcast(action: String?) {
+        when (action) {
+            Intent.ACTION_SCREEN_OFF -> screenOff = true
+            Intent.ACTION_SCREEN_ON -> screenOff = false
+        }
+    }
+
+    internal fun isScreenOn(): Boolean = !screenOff
+
+    /** Only the power button may wake the device, so a detection while the screen is off is dropped. */
+    internal fun reactToWakeWord(isScreenOn: () -> Boolean, startCall: () -> Unit): Boolean {
+        if (!isScreenOn()) return false
+        startCall()
+        return true
+    }
 
     private fun isNetworkOnline(): Boolean {
         val ctx = appContext ?: return false

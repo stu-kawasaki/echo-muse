@@ -40,7 +40,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** The settings: a menu on the left and the values on the right. No page scrolls. */
+/** The settings: three tabs at the top and the values below. Pages opened from a tab use the whole screen. No page scrolls. */
 internal class SettingsView(
     context: Context,
     private val scope: CoroutineScope,
@@ -79,8 +79,8 @@ internal class SettingsView(
         visibility = View.GONE
         isClickable = true
         addView(Backdrop(context), LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        addView(menu, LayoutParams(960, 480, Gravity.CENTER))
-        addView(body, LayoutParams(960, 480, Gravity.CENTER))
+        addView(menu, LayoutParams(Screen.W, Screen.H))
+        addView(body, LayoutParams(Screen.W, Screen.H))
         addView(dialogs, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 
@@ -185,6 +185,7 @@ internal class SettingsView(
             st.wakeWordEnabled, runtime.getStandardWakeThreshold(),
         )
         val nextMenu = listOf(page.menu) + common
+        menu.visibility = if (page.parent == null) View.VISIBLE else View.GONE
         if (nextMenu != menuKey) {
             menuKey = nextMenu
             menu.removeAllViews()
@@ -216,8 +217,8 @@ internal class SettingsView(
     }
 
     private fun buildMenu(st: EchoMuseUiState) {
-        menu.place(context.roundButton(R.drawable.ic_close, str(R.string.cd_close)) { close() }, 24, 24, 54, 54)
-        menu.place(context.text(str(R.string.settings_title), 26, bold = true), 92, 24, 170, 54)
+        menu.place(context.roundButton(R.drawable.ic_close, str(R.string.cd_close)) { close() }, 24, 12, 54, 54)
+        menu.place(context.text(str(R.string.settings_title), 26, bold = true).fit(110), 92, 12, 110, 54)
         val separator = str(R.string.settings_separator)
         val sens = sensitivity().preset.let {
             str(when (it) {
@@ -239,17 +240,20 @@ internal class SettingsView(
         ).forEachIndexed { i, (item, summary) ->
             val (target, image, name) = item
             val on = page.menu == target
+            val warn = (target == Page.WAKE && st.wakeDataError) || (target == Page.LINK && !st.canTalkWithMuse)
             val row = FrameLayout(context).apply {
-                background = if (on) shape(0x24FFFFFF, 28f, 0x38FFFFFF) else shape(0, 28f)
-                addView(context.icon(image, if (on) Tone.mint else Tone.text2), LayoutParams(30, 30, Gravity.CENTER_VERTICAL).apply { leftMargin = 13 })
-                place(context.text(name, 22, bold = true).fit(172), 62, 14, 176, 28)
-                val warn = target == Page.WAKE && st.wakeDataError
-                place(context.text(summary, 17, if (warn) Tone.amber else if (on) Color.WHITE else Tone.text3), 62, 45, 176, 24)
+                background = if (on) shape(0x24FFFFFF, 24f, 0x38FFFFFF) else shape(0, 24f)
+                place(context.icon(image, if (warn) Tone.amber else if (on) Tone.mint else Tone.text2), 55, 7, 28, 28)
+                place(context.text(name, 18, if (on) Color.WHITE else Tone.text2, bold = true, gravity = Gravity.CENTER).fit(130), 4, 38, 130, 26)
                 isSelected = on
                 contentDescription = "$name $summary"
                 setOnClickListener { go(target) }
             }
-            menu.place(row, 24, 96 + i * 90, 248, 84)
+            menu.place(row, 24 + i * 147, 72, 138, 70)
+            // The tabs have no room for the values, so the header shows those of the open one.
+            if (on) menu.place(
+                context.text(summary, 18, if (warn) Tone.amber else Tone.text2, gravity = Gravity.END or Gravity.CENTER_VERTICAL), 212, 12, 244, 54,
+            )
         }
     }
 
@@ -266,17 +270,18 @@ internal class SettingsView(
         place(tile, x, y, w, h)
     }
 
-    private fun FrameLayout.header(title: String) {
+    /** [noteWidth] is what the page shows to the right of the title. */
+    private fun FrameLayout.header(title: String, noteWidth: Int = 0) {
         val row = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(context.roundButton(R.drawable.ic_back, str(R.string.cw_back_cd)) { back() }, LinearLayout.LayoutParams(54, 54))
-            addView(context.text(title, 26, bold = true), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = 14 })
+            addView(context.text(title, 26, bold = true).fit(358 - noteWidth), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = 14 })
         }
-        place(row, 288, 24, 400, 54)
+        place(row, 24, 12, 432 - noteWidth, 54)
     }
 
     private fun FrameLayout.headerNote(value: String, color: Int = Tone.text2) =
-        context.text(value, 18, color, gravity = Gravity.END or Gravity.CENTER_VERTICAL).fit(300).also { place(it, 636, 24, 300, 54) }
+        context.text(value, 18, color, gravity = Gravity.END or Gravity.CENTER_VERTICAL).fit(NOTE_W - 8).also { place(it, 456 - NOTE_W, 12, NOTE_W, 54) }
 
     private fun option(height: Int, selected: Boolean, action: (() -> Unit)?) = LinearLayout(context).apply {
         gravity = Gravity.CENTER_VERTICAL
@@ -293,7 +298,7 @@ internal class SettingsView(
         addView(FrameLayout(context).apply {
             addView(context.icon(R.drawable.ic_plus), LayoutParams(24, 24, Gravity.CENTER))
         }, LinearLayout.LayoutParams(lead, 40))
-        addView(context.text(label, 22, bold = true).fit(170), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = 10 })
+        addView(context.text(label, 22, bold = true).fit(250), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = 10 })
         addView(FaceView(context), LinearLayout.LayoutParams(38, 38))
         isEnabled = enabled
         if (!enabled) alpha = .42f
@@ -311,9 +316,9 @@ internal class SettingsView(
                 setOnClickListener { add() }
             }, LinearLayout.LayoutParams(74, height))
             addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-            addView(context.roundButton(R.drawable.ic_back, str(R.string.settings_previous_page), 24, if (now > 0) ({ turn(now - 1) }) else null), LinearLayout.LayoutParams(56, 56))
+            addView(context.roundButton(R.drawable.ic_back, str(R.string.settings_previous_page), 24, if (now > 0) ({ turn(now - 1) }) else null), LinearLayout.LayoutParams(54, 54))
             addView(context.text("${now + 1} / $pages", 20, Tone.text2, gravity = Gravity.CENTER), LinearLayout.LayoutParams(66, height))
-            addView(context.roundButton(R.drawable.ic_next, str(R.string.settings_next_page), 24, if (now < pages - 1) ({ turn(now + 1) }) else null), LinearLayout.LayoutParams(56, 56))
+            addView(context.roundButton(R.drawable.ic_next, str(R.string.settings_next_page), 24, if (now < pages - 1) ({ turn(now + 1) }) else null), LinearLayout.LayoutParams(54, 54))
         }
 
     // ---------------------------------------------------------------- 会話
@@ -321,37 +326,37 @@ internal class SettingsView(
     private fun FrameLayout.buildTalk(st: EchoMuseUiState) {
         val chats = st.chats
         val offline = if (st.canTalkWithMuse) "" else str(R.string.settings_offline_chat)
-        tile(288, 24, 316, 432, str(R.string.settings_row_chat), offline, Tone.amber) {
+        tile(24, 150, 432, 298, str(R.string.settings_row_chat), offline, Tone.amber) {
             if (chats == null) {
-                place(context.text(str(R.string.chat_error_invalid_chats), 20, Tone.amber, lines = 3, lineHeight = 30), 22, 68, 272, 90)
+                place(context.text(str(R.string.chat_error_invalid_chats), 20, Tone.amber, lines = 3, lineHeight = 30), 22, 56, 388, 90)
                 return@tile
             }
             val keys = listOf(ChatTargets.MAIN) + chats.threads.keys
-            val pages = (keys.size + 3) / 4
+            val pages = (keys.size + ROWS - 1) / ROWS
             chatPage = chatPage.coerceIn(0, pages - 1)
             val create = { flow().newChat() }
-            keys.drop(chatPage * 4).take(4).forEachIndexed { i, key ->
+            keys.drop(chatPage * ROWS).take(ROWS).forEachIndexed { i, key ->
                 val on = key == chats.selected
-                val row = option(60, on) { if (!on) selectChat(st.pairedOwnerKey, key) }.apply {
+                val row = option(54, on) { if (!on) selectChat(st.pairedOwnerKey, key) }.apply {
                     addView(
                         context.text(chatLabel(key), 22, if (on) Tone.ink else Color.WHITE, bold = true),
                         LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
                     )
                     if (on) addView(context.icon(R.drawable.ic_check, Tone.ink), LinearLayout.LayoutParams(26, 26))
                 }
-                place(row, 16, 68 + i * 71, 282, 60)
+                place(row, 16, 50 + i * 60, 400, 54)
             }
             val label = str(R.string.settings_chat_new)
             if (pages == 1) {
-                place(addOption(label, 60, 24, st.canTalkWithMuse, create), 16, 68 + keys.size * 71, 282, 60)
+                place(addOption(label, 54, 24, st.canTalkWithMuse, create), 16, 50 + keys.size * 60, 400, 54)
             } else {
-                place(pagerRow(label, 60, chatPage, pages, st.canTalkWithMuse, create) {
+                place(pagerRow(label, 54, chatPage, pages, st.canTalkWithMuse, create) {
                     chatPage = it
                     refresh()
-                }, 16, 68 + 4 * 71, 282, 60)
+                }, 16, 50 + ROWS * 60, 400, 54)
             }
         }
-        tile(620, 24, 316, 208, str(R.string.settings_row_call_mode)) {
+        tile(24, 458, 186, 170, str(R.string.settings_row_call_mode)) {
             listOf(
                 Triple(false, R.drawable.ic_mic, R.string.settings_mode_voice),
                 Triple(true, R.drawable.ic_video, R.string.settings_mode_video),
@@ -362,19 +367,19 @@ internal class SettingsView(
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
                     setPadding(0, 0, 0, 0)
-                    addView(context.icon(image, color), LinearLayout.LayoutParams(40, 40))
-                    addView(context.text(str(name), 21, color, bold = true).fit(125), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = 10 })
+                    addView(context.icon(image, color), LinearLayout.LayoutParams(36, 36))
+                    addView(context.text(str(name), 20, color, bold = true).fit(66), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = 10 })
                 }
-                place(cell, 16 + i * 147, 64, 135, 126)
+                place(cell, 14 + i * 82, 52, 76, 104)
             }
         }
-        tile(620, 248, 316, 208, str(R.string.settings_row_call_limit)) {
-            val number = NumberView(context, 86f, str(R.string.settings_minutes), 22f).apply { value = st.callLimitMinutes.toString() }
+        tile(220, 458, 236, 170, str(R.string.settings_row_call_limit)) {
+            val number = NumberView(context, 54f, str(R.string.settings_minutes), 17f).apply { value = st.callLimitMinutes.toString() }
             fun step(by: Int): (() -> Unit)? = (st.callLimitMinutes + by).takeIf { it in 1..60 }?.let { { runtime.setCallLimitMinutes(it) } }
-            place(context.roundButton(R.drawable.ic_minus, str(R.string.settings_limit_less), 28, step(-1)), 16, 68, 60, 60)
-            place(number, 76, 56, 162, 84)
-            place(context.roundButton(R.drawable.ic_plus, str(R.string.settings_limit_more), 28, step(1)), 238, 68, 60, 60)
-            place(MinuteSlider(context, st.callLimitMinutes, { number.value = it.toString() }) { runtime.setCallLimitMinutes(it) }, 20, 146, 274, 48)
+            place(context.roundButton(R.drawable.ic_minus, str(R.string.settings_limit_less), 28, step(-1)), 12, 48, 54, 54)
+            place(number, 62, 46, 114, 58)
+            place(context.roundButton(R.drawable.ic_plus, str(R.string.settings_limit_more), 28, step(1)), 170, 48, 54, 54)
+            place(MinuteSlider(context, st.callLimitMinutes, { number.value = it.toString() }) { runtime.setCallLimitMinutes(it) }, 16, 112, 204, 48)
         }
     }
 
@@ -398,11 +403,12 @@ internal class SettingsView(
         val broken = st.wakeDataError
         val profile = profile()
         val custom = active() != null
-        tile(288, 24, 648, 136, str(R.string.settings_wake_title)) {
+        tile(24, 150, 432, 130) {
+            contentDescription = str(R.string.settings_wake_title)
             val toggle = LinearLayout(context).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 val on = st.wakeWordEnabled && !broken
-                addView(context.text(str(R.string.settings_wake_switch), 22, bold = true).fit(190), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                addView(context.text(str(R.string.settings_wake_switch), 22, bold = true).fit(290), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                 addView(FrameLayout(context).apply {
                     background = shape(if (on) Tone.mint else 0x33FFFFFF, 23f)
                     place(View(context).apply { background = shape(if (on) Tone.ink else Color.WHITE, 18f) }, if (on) 43 else 5, 5, 36, 36)
@@ -412,7 +418,7 @@ internal class SettingsView(
                 if (broken) alpha = .45f
                 setOnClickListener { runtime.setWakeWordEnabled(!on) }
             }
-            place(toggle, 22, 60, 284, 60)
+            place(toggle, 22, 8, 388, 52)
             place(segment(listOf(str(R.string.wake_default), str(R.string.cw_custom_label)), if (custom) 1 else 0, 20) { i ->
                 when {
                     broken || (i == 1) == custom -> Unit
@@ -420,70 +426,71 @@ internal class SettingsView(
                         if (st.canTalkWithMuse) flow().addVoice(startsOver = true) else toast(str(R.string.settings_offline_first))
                     else -> change { runtime.useCustomWake(i == 1) }
                 }
-            }.apply { if (broken) alpha = .45f }, 332, 58, 298, 64)
+            }.apply { if (broken) alpha = .45f }, 16, 64, 400, 54)
         }
         val sens = sensitivity()
-        tile(288, 176, 316, 280, str(R.string.cw_sensitivity_title), str(R.string.cw_threshold_value, readout(sens.cutoff))) {
-            listOf(R.string.cw_sens_low to 34, R.string.cw_sens_default to 66, R.string.cw_sens_high to 98).forEachIndexed { i, (name, height) ->
+        tile(24, 290, 432, 148, str(R.string.cw_sensitivity_title), str(R.string.cw_threshold_value, readout(sens.cutoff))) {
+            listOf(R.string.cw_sens_low to 22, R.string.cw_sens_default to 38, R.string.cw_sens_high to 54).forEachIndexed { i, (name, height) ->
                 val cell = LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                     addView(View(context).apply { background = shape(if (i < sens.bars) Tone.mint else 0x24FFFFFF, 14f) }, LinearLayout.LayoutParams(MATCH_PARENT, height))
                     val on = sens.preset == i
-                    addView(context.text(str(name), 20, if (on) Tone.mint else Tone.text2, bold = true, gravity = Gravity.CENTER).fit(82), LinearLayout.LayoutParams(MATCH_PARENT, 28).apply { topMargin = 8 })
+                    addView(context.text(str(name), 20, if (on) Tone.mint else Tone.text2, bold = true, gravity = Gravity.CENTER).fit(56), LinearLayout.LayoutParams(MATCH_PARENT, 26).apply { topMargin = 4 })
                     isSelected = on
                     contentDescription = str(name)
                     setOnClickListener { if (!broken) setCutoff(sens.presets[i]) }
                 }
-                place(cell, 20 + i * 95, 56, 83, 138)
+                place(cell, 16 + i * 66, 50, 60, 86)
             }
-            place(context.pill(str(R.string.settings_try), 20, 282, tail = R.drawable.ic_next, enabled = !broken) { go(Page.TRY) }, 16, 206, 282, 58)
+            place(context.pill(str(R.string.settings_try), 20, 196, tail = R.drawable.ic_next, enabled = !broken) { go(Page.TRY) }, 220, 64, 196, 58)
             if (broken) alpha = .45f
         }
         voicesTile(st, profile, custom)
     }
 
     private fun FrameLayout.voicesTile(st: EchoMuseUiState, profile: WakeProfile?, custom: Boolean) {
-        fun avatar(value: String, edge: Int) = context.text(value, if (value.length > 1) 22 else 26, gravity = Gravity.CENTER)
+        fun avatar(value: String, edge: Int) = context.text(value, if (value.length > 1) 20 else 23, gravity = Gravity.CENTER)
             .apply { background = shape(0x1FFFFFFF, 32f, edge, 2) }
         fun symbol(id: Int, color: Int) = FrameLayout(context).apply {
             background = shape(0, 32f, 0x66FFFFFF, 2, 5f)
             addView(context.icon(id, color), LayoutParams(30, 30, Gravity.CENTER))
         }
         val title = str(R.string.settings_voices_title)
-        if (st.wakeDataError) return tile(620, 176, 316, 280, title) {
-            place(symbol(R.drawable.ic_alert, Tone.amber), 18, 60, 64, 64)
-            place(context.text(str(R.string.settings_voices_broken), 18, Tone.text2).fit(280), 18, 138, 280, 28)
-            place(context.pill(str(R.string.cw_reset), 20, 282, PillStyle.DANGER) { confirmReset() }, 16, 206, 282, 58)
+        if (st.wakeDataError) return tile(24, 448, 432, 180, title) {
+            place(symbol(R.drawable.ic_alert, Tone.amber), 18, 50, 54, 54)
+            place(context.text(str(R.string.settings_voices_broken), 19, Tone.text2).fit(324), 88, 50, 328, 54)
+            place(context.pill(str(R.string.cw_reset), 20, 282, PillStyle.DANGER) { confirmReset() }, 16, 116, 400, 52)
         }
-        if (profile == null) return tile(620, 176, 316, 280, title) {
-            place(symbol(R.drawable.ic_people, Tone.text2), 18, 60, 64, 64)
+        if (profile == null) return tile(24, 448, 432, 180, title) {
+            place(symbol(R.drawable.ic_people, Tone.text2), 18, 50, 54, 54)
             val note = str(if (st.canTalkWithMuse) R.string.settings_voices_none else R.string.settings_offline_first)
-            place(context.text(note, 18, if (st.canTalkWithMuse) Tone.text2 else Tone.amber).fit(280), 18, 138, 280, 28)
+            place(context.text(note, 19, if (st.canTalkWithMuse) Tone.text2 else Tone.amber).fit(324), 88, 50, 328, 54)
             place(context.pill(str(R.string.settings_voices_first), 20, 282, PillStyle.GO, enabled = st.canTalkWithMuse) {
                 flow().addVoice(startsOver = true)
-            }, 16, 206, 282, 58)
+            }, 16, 116, 400, 52)
         }
         val note = trainingNote(st, profile) ?: str(if (custom) R.string.settings_trained else R.string.settings_for_custom)
-        tile(620, 176, 316, 280, title, note, if (isDirty(st, profile)) Tone.amber else Tone.text3) {
+        tile(24, 448, 432, 180, title, note, if (isDirty(st, profile)) Tone.amber else Tone.text3) {
             val names = profile.speakers.mapIndexed { i, s -> label(i, s) }
             val row = LinearLayout(context).apply { isBaselineAligned = false }
-            names.take(3).forEach { row.addView(avatar(initialOf(it), Tone.mint), LinearLayout.LayoutParams(64, 64).apply { marginEnd = 9 }) }
-            if (names.size > 3) row.addView(avatar("+${names.size - 3}", 0x59FFFFFF), LinearLayout.LayoutParams(64, 64))
+            names.take(3).forEach { row.addView(avatar(initialOf(it), Tone.mint), LinearLayout.LayoutParams(50, 50).apply { marginEnd = 8 }) }
+            if (names.size > 3) row.addView(avatar("+${names.size - 3}", 0x59FFFFFF), LinearLayout.LayoutParams(50, 50))
             row.setOnClickListener { go(Page.VOICES) }
             row.contentDescription = str(R.string.settings_voices_edit)
-            place(row, 18, 60, 284, 64)
-            val line = if (st.canTalkWithMuse) context.text(names.joinToString(str(R.string.settings_separator)), 18, Tone.text2)
-            else context.text(str(R.string.settings_offline_add), 18, Tone.amber).fit(280)
-            place(line, 18, 138, 280, 28)
+                        val line = if (st.canTalkWithMuse) context.text(names.joinToString(str(R.string.settings_separator)), 18, Tone.text2, lines = 2, lineHeight = 24)
+            else context.text(str(R.string.settings_offline_add), 18, Tone.amber, lines = 2, lineHeight = 24)
+            val left = 24 + 58 * minOf(names.size, 4)
+            place(row, 18, 50, left - 26, 50)
+            place(line, left, 48, 416 - left, 54)
             if (!custom) {
                 row.alpha = .5f
                 if (st.canTalkWithMuse) line.alpha = .5f
             }
-            place(context.pill(str(R.string.settings_voices_add), 20, 118, PillStyle.OUTLINE, lead = R.drawable.ic_plus, enabled = st.canTalkWithMuse) {
+            place(context.pill(str(R.string.settings_voices_add), 20, 180, PillStyle.OUTLINE, lead = R.drawable.ic_plus, enabled = st.canTalkWithMuse) {
                 flow().addVoice(startsOver = false)
-            }, 16, 206, 118, 58)
-            place(context.pill(str(R.string.settings_voices_edit), 20, 156, tail = R.drawable.ic_next) { go(Page.VOICES) }, 142, 206, 156, 58)
+            }, 16, 116, 180, 52)
+            place(context.pill(str(R.string.settings_voices_edit), 20, 208, tail = R.drawable.ic_next) { go(Page.VOICES) }, 208, 116, 208, 52)
         }
     }
 
@@ -528,7 +535,7 @@ internal class SettingsView(
     // ---------------------------------------------------------------- 感度を試す
 
     private fun FrameLayout.buildTry() {
-        header(str(R.string.settings_try_title))
+        header(str(R.string.settings_try_title), NOTE_W)
         headerNote(str(R.string.settings_try_note))
         val model = active()?.model
         var sens = sensitivity()
@@ -542,13 +549,13 @@ internal class SettingsView(
         runtime.suppressLiveTestFor(TOUCH_MS)
         val mic = SmallOrb(context)
         val caption = context.text("", 20, bold = true, gravity = Gravity.CENTER)
-        tile(288, 94, 248, 246) {
-            place(mic, 23, -4, 200, 200)
-            place(caption, 6, 186, 236, 40)
+        tile(24, 78, 432, 236) {
+            place(mic, 116, 0, 200, 200)
+            place(caption, 16, 194, 400, 34)
         }
         val chart = WakeScoreChartView(context).apply { configure(sens.cutoff, standardMode = model == null) }
-        tile(552, 94, 384, 246) { place(chart, 22, 24, 338, 198) }
-        tile(288, 356, 648, 100) {
+        tile(24, 324, 432, 164) { place(chart, 16, 10, 400, 144) }
+        tile(24, 498, 432, 130) {
             val controls = FrameLayout(context)
             addView(controls, MATCH_PARENT, MATCH_PARENT)
             fun show() {
@@ -564,10 +571,10 @@ internal class SettingsView(
                 }
                 fun step(by: Int): (() -> Unit)? = (sens.cutoff + by).takeIf { it in sens.range }?.let { { set(it) } }
                 val names = listOf(R.string.cw_sens_low, R.string.cw_sens_default, R.string.cw_sens_high).map { str(it) }
-                controls.place(segment(names, sens.preset, 20) { set(sens.presets[it]) }, 18, 17, 320, 64)
-                controls.place(context.roundButton(R.drawable.ic_minus, str(R.string.cw_decrease_threshold), 28, step(-1)), 384, 19, 60, 60)
-                controls.place(NumberView(context, 48f).apply { value = readout(sens.cutoff) }, 448, 19, 116, 60)
-                controls.place(context.roundButton(R.drawable.ic_plus, str(R.string.cw_increase_threshold), 28, step(1)), 568, 19, 60, 60)
+                controls.place(segment(names, sens.preset, 20) { set(sens.presets[it]) }, 16, 8, 400, 54)
+                controls.place(context.roundButton(R.drawable.ic_minus, str(R.string.cw_decrease_threshold), 28, step(-1)), 92, 68, 54, 54)
+                controls.place(NumberView(context, 48f).apply { value = readout(sens.cutoff) }, 152, 68, 128, 54)
+                controls.place(context.roundButton(R.drawable.ic_plus, str(R.string.cw_increase_threshold), 28, step(1)), 286, 68, 54, 54)
             }
             show()
         }
@@ -580,8 +587,8 @@ internal class SettingsView(
             }
             caption.setTextColor(next.textColor)
             caption.textSize = 1f
-            caption.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 20f)
-            caption.fit(228)
+            caption.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 24f)
+            caption.fit(396)
         }
         turn(Turn.GO)
         listening?.cancel()
@@ -614,7 +621,8 @@ internal class SettingsView(
     // ---------------------------------------------------------------- 登録した声
 
     private fun FrameLayout.buildVoices(st: EchoMuseUiState) {
-        header(str(R.string.settings_voices_title))
+        val waiting = st.trainingPercent == null && profile()?.let { isDirty(st, it) } == true
+        header(str(R.string.settings_voices_title), if (waiting) 232 else NOTE_W)
         val profile = profile()
         if (profile == null) {
             post { if (page == Page.VOICES) go(Page.WAKE) }
@@ -624,23 +632,23 @@ internal class SettingsView(
         when {
             st.trainingPercent != null -> progress = headerNote(str(R.string.settings_training_percent, st.trainingPercent))
             dirty -> {
-                place(context.text(str(R.string.settings_dirty), 18, Tone.amber, gravity = Gravity.END or Gravity.CENTER_VERTICAL), 636, 24, 142, 54)
-                place(context.pill(str(R.string.settings_train), 20, 146, PillStyle.GO) { runtime.trainInBackground(profile.number) }, 790, 24, 146, 54)
+                place(context.text(str(R.string.settings_dirty), 18, Tone.amber, gravity = Gravity.END or Gravity.CENTER_VERTICAL).fit(100), 226, 12, 104, 54)
+                place(context.pill(str(R.string.settings_train), 20, 118, PillStyle.GO) { runtime.trainInBackground(profile.number) }, 338, 12, 118, 54)
             }
             !st.canTalkWithMuse -> headerNote(st.linkStatusText, Tone.amber)
             else -> headerNote(str(R.string.settings_trained))
         }
         val people = profile.speakers
         val selected = people.firstOrNull { it.number == selectedVoice } ?: people.first()
-        val pages = (people.size + 3) / 4
+        val pages = (people.size + ROWS - 1) / ROWS
         voicePage = voicePage.coerceIn(0, pages - 1)
         val add = { flow().addVoice(startsOver = false) }
-        tile(288, 94, 316, 362) {
-            people.withIndex().drop(voicePage * 4).take(4).forEachIndexed { i, (index, speaker) ->
+        tile(24, 78, 432, 242) {
+            people.withIndex().drop(voicePage * ROWS).take(ROWS).forEachIndexed { i, (index, speaker) ->
                 val on = speaker.number == selected.number
                 val color = if (on) Tone.ink else Color.WHITE
                 val name = label(index, speaker)
-                val row = option(58, on) {
+                val row = option(50, on) {
                     selectedVoice = speaker.number
                     refresh()
                 }.apply {
@@ -650,23 +658,23 @@ internal class SettingsView(
                     }, LinearLayout.LayoutParams(40, 40))
                     addView(context.text(name, 22, color, bold = true), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = 10 })
                 }
-                place(row, 16, 16 + i * 67, 282, 58)
+                place(row, 16, 12 + i * 56, 400, 50)
             }
             val label = str(R.string.stage_title_add)
             if (pages == 1) {
-                place(addOption(label, 58, 40, st.canTalkWithMuse, add), 16, 16 + people.size * 67, 282, 58)
+                place(addOption(label, 50, 40, st.canTalkWithMuse, add), 16, 12 + people.size * 56, 400, 50)
             } else {
-                place(pagerRow(label, 58, voicePage, pages, st.canTalkWithMuse, add) {
+                place(pagerRow(label, 50, voicePage, pages, st.canTalkWithMuse, add) {
                     voicePage = it
-                    selectedVoice = people[it * 4].number
+                    selectedVoice = people[it * ROWS].number
                     refresh()
-                }, 16, 16 + 4 * 67, 282, 58)
+                }, 16, 12 + ROWS * 56, 400, 50)
             }
         }
         val name = label(people.indexOf(selected), selected)
-        tile(620, 94, 316, 222) {
-            place(context.text(initialOf(name), 24, gravity = Gravity.CENTER).apply { background = shape(0x1FFFFFFF, 28f, Tone.mint, 2) }, 18, 13, 56, 56)
-            place(context.text(name, 27, bold = true), 88, 13, 212, 56)
+        tile(24, 330, 432, 186) {
+            place(context.text(initialOf(name), 24, gravity = Gravity.CENTER).apply { background = shape(0x1FFFFFFF, 25f, Tone.mint, 2) }, 18, 8, 50, 50)
+            place(context.text(name, 27, bold = true), 82, 8, 334, 50)
             val rename = LinearLayout(context).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 background = shape(Tone.glass, 32f, Tone.edge)
@@ -674,17 +682,17 @@ internal class SettingsView(
                 addView(FaceView(context).apply { if (!st.canTalkWithMuse) alpha = .42f }, LinearLayout.LayoutParams(44, 44))
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(context.text(str(R.string.stage_title_rename), 21, bold = true).fit(196).apply { if (!st.canTalkWithMuse) alpha = .42f })
+                    addView(context.text(str(R.string.stage_title_rename), 21, bold = true).fit(310).apply { if (!st.canTalkWithMuse) alpha = .42f })
                     val about = if (st.canTalkWithMuse) R.string.settings_rename_note else R.string.settings_offline_rename
-                    addView(context.text(str(about), 17, if (st.canTalkWithMuse) Tone.text2 else Tone.amber).fit(196), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = 3 })
+                    addView(context.text(str(about), 17, if (st.canTalkWithMuse) Tone.text2 else Tone.amber).fit(310), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = 3 })
                 }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = 14 })
                 isEnabled = st.canTalkWithMuse
                 contentDescription = str(R.string.stage_title_rename)
                 setOnClickListener { flow().rename(selected, name) }
             }
-            place(rename, 16, 80, 282, 64)
+            place(rename, 16, 64, 400, 60)
             if (people.size > 1) {
-                place(context.pill(str(R.string.settings_voice_remove), 20, 282, PillStyle.DANGER, lead = R.drawable.ic_trash, leadSize = 22) {
+                place(context.pill(str(R.string.settings_voice_remove), 20, 400, PillStyle.DANGER, lead = R.drawable.ic_trash, leadSize = 22) {
                     confirm(
                         str(R.string.settings_remove_title, name), str(R.string.settings_remove_body), str(R.string.settings_remove_do),
                         PillStyle.DANGER_GO,
@@ -695,18 +703,18 @@ internal class SettingsView(
                             runtime.trainInBackground(profile.number)
                         }
                     }
-                }, 16, 152, 282, 54)
+                }, 16, 130, 400, 48)
             } else {
-                place(context.text(str(R.string.settings_last_voice), 18, Tone.text3, gravity = Gravity.CENTER).fit(276), 16, 152, 282, 54)
+                place(context.text(str(R.string.settings_last_voice), 18, Tone.text3, gravity = Gravity.CENTER).fit(396), 16, 130, 400, 48)
             }
         }
-        tile(620, 332, 316, 124, str(R.string.settings_everyone)) {
-            place(context.pill(str(R.string.cw_recreate_btn), 20, 136, enabled = st.canTalkWithMuse) {
+        tile(24, 526, 432, 102, str(R.string.settings_everyone)) {
+            place(context.pill(str(R.string.cw_recreate_btn), 20, 194, enabled = st.canTalkWithMuse) {
                 confirm(str(R.string.settings_recreate_title), str(R.string.settings_recreate_body), str(R.string.cw_recreate_btn), PillStyle.GO) {
                     flow().addVoice(startsOver = true)
                 }
-            }, 16, 52, 136, 58)
-            place(context.pill(str(R.string.settings_clear), 20, 136, PillStyle.DANGER) {
+            }, 16, 44, 194, 50)
+            place(context.pill(str(R.string.settings_clear), 20, 194, PillStyle.DANGER) {
                 confirm(
                     str(R.string.settings_clear_title, str(R.string.wake_default)), str(R.string.settings_clear_body), str(R.string.settings_clear),
                     PillStyle.DANGER_GO,
@@ -717,38 +725,38 @@ internal class SettingsView(
                         runtime.clearCustomTrainedSignature()
                     }
                 }
-            }, 162, 52, 136, 58)
+            }, 222, 44, 194, 50)
         }
     }
 
     // ---------------------------------------------------------------- 接続
 
-    private fun FrameLayout.linkTile(x: Int, title: String, orb: View, state: String, sub: String, action: View) = tile(x, 24, 316, 432, title) {
-        place(orb, 82, 66, 150, 150)
-        place(context.text(state, 30, bold = true, gravity = Gravity.CENTER).fit(288), 12, 230, 292, 40)
-        place(context.text(sub, 17, Tone.text2, gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP, lines = 2, lineHeight = 24), 12, 276, 292, 50)
-        place(action, 16, 352, 282, 62)
+    private fun FrameLayout.linkTile(y: Int, title: String, orb: View, state: String, sub: String, action: View) = tile(24, y, 432, 234, title) {
+        place(orb, 20, 50, 108, 108)
+        place(context.text(state, 30, bold = true).fit(264), 148, 56, 268, 42)
+        place(context.text(sub, 19, Tone.text2, gravity = Gravity.START or Gravity.TOP, lines = 2, lineHeight = 26), 148, 102, 268, 54)
+        place(action, 16, 168, 400, 54)
     }
 
     private fun FrameLayout.buildLink(st: EchoMuseUiState) {
         val linked = st.canTalkWithMuse
         val noWifi = st.linkStatusText == str(R.string.status_wifi_disconnected)
         linkTile(
-            288, "Muse", faceOrb(linked), if (linked) str(R.string.settings_linked) else st.linkStatusText,
+            150, "Muse", faceOrb(linked), if (linked) str(R.string.settings_linked) else st.linkStatusText,
             if (linked) st.bleName else str(R.string.settings_link_returns),
             if (noWifi) {
-                context.pill(str(R.string.settings_wifi), 20, 282, PillStyle.GO, lead = R.drawable.ic_wifi, leadSize = 26) {
+                context.pill(str(R.string.settings_wifi), 20, 400, PillStyle.GO, lead = R.drawable.ic_wifi, leadSize = 26) {
                     context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
                 }
             } else {
-                context.pill(str(R.string.settings_action_repair), 20, 282, tail = R.drawable.ic_next) { go(Page.PAIR) }
+                context.pill(str(R.string.settings_action_repair), 20, 400, tail = R.drawable.ic_next) { go(Page.PAIR) }
             },
         )
         linkTile(
-            620, str(R.string.settings_row_token), symbolOrb(R.drawable.ic_key, 60),
+            394, str(R.string.settings_row_token), symbolOrb(R.drawable.ic_key, 48),
             str(if (st.hasSdkToken) R.string.settings_token_registered else R.string.settings_token_unregistered),
             str(R.string.settings_token_from),
-            context.pill(str(R.string.settings_token_change), 20, 282, tail = R.drawable.ic_next) { go(Page.TOKEN) },
+            context.pill(str(R.string.settings_token_change), 20, 400, tail = R.drawable.ic_next) { go(Page.TOKEN) },
         )
     }
 
@@ -764,28 +772,28 @@ internal class SettingsView(
 
     private fun FrameLayout.buildPairing(st: EchoMuseUiState) {
         header(str(R.string.settings_action_repair))
-        tile(288, 94, 300, 362) {
+        tile(24, 78, 432, 250) {
             val waiting = st.pairingWindowOpen
             place(
-                if (paired) faceOrb(true) else if (waiting) PairingClock(context, st.pairingRemainingSec) else symbolOrb(R.drawable.ic_link, 64),
-                65, 26, 170, 170,
+                if (paired) faceOrb(true) else if (waiting) PairingClock(context, st.pairingRemainingSec) else symbolOrb(R.drawable.ic_link, 56),
+                18, 18, 150, 150,
             )
             val state = if (paired) R.string.settings_pair_done else if (waiting) R.string.settings_pair_waiting else R.string.settings_pair_title
-            place(context.text(str(state), 30, bold = true, gravity = Gravity.CENTER).fit(276), 10, 208, 280, 40)
+            place(context.text(str(state), 30, bold = true).fit(226), 186, 40, 230, 42)
             val sub = if (paired || waiting) st.bleName
             else if (pairingStarted && st.pairingStatusText.isNotEmpty()) st.pairingStatusText else str(R.string.settings_pair_note)
-            place(context.text(sub, 17, Tone.text2, gravity = Gravity.CENTER, lines = 2), 10, 250, 280, 36)
+            place(context.text(sub, 19, Tone.text2, gravity = Gravity.START or Gravity.TOP, lines = 3, lineHeight = 26), 186, 88, 230, 80)
             val button = when {
-                paired -> context.pill(str(R.string.stage_finish), 20, 266, PillStyle.GO) { go(Page.LINK) }
-                waiting -> context.pill(str(R.string.settings_pair_stop), 20, 266) { runtime.stopBlePairing() }
-                else -> context.pill(str(R.string.settings_pair_start), 20, 266, PillStyle.GO) {
+                paired -> context.pill(str(R.string.stage_finish), 20, 400, PillStyle.GO) { go(Page.LINK) }
+                waiting -> context.pill(str(R.string.settings_pair_stop), 20, 400) { runtime.stopBlePairing() }
+                else -> context.pill(str(R.string.settings_pair_start), 20, 400, PillStyle.GO) {
                     pairingStarted = true
                     runtime.startBlePairing(force = true)
                 }
             }
-            place(button, 16, 290, 266, 58)
+            place(button, 16, 182, 400, 56)
         }
-        tile(604, 94, 332, 362, str(R.string.settings_pair_how)) {
+        tile(24, 338, 432, 290, str(R.string.settings_pair_how)) {
             val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             listOf(R.string.settings_pair_how_1, R.string.settings_pair_how_2, R.string.settings_pair_how_3).forEachIndexed { i, step ->
                 list.addView(LinearLayout(context).apply {
@@ -794,14 +802,14 @@ internal class SettingsView(
                     addView(context.text(str(step), 20, lines = 3, lineHeight = 29), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = 14 })
                 }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = 14 })
             }
-            place(list, 20, 66, 292, 280)
+            place(list, 20, 60, 392, 218)
         }
     }
 
     private fun FrameLayout.buildToken() {
         header(str(R.string.settings_row_token))
         fun note(value: String) = context.text(value, 19, Tone.text2, lines = 4, lineHeight = 30)
-        tile(288, 94, 316, 362, str(R.string.settings_token_pc)) {
+        tile(24, 78, 432, 306, str(R.string.settings_token_pc)) {
             val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             list.addView(note(str(R.string.settings_token_pc_how)))
             list.addView(context.text("pwsh scripts/set-sdk-token.ps1 mgst_…", 19, lines = 3, lineHeight = 28).apply {
@@ -809,11 +817,11 @@ internal class SettingsView(
                 setPadding(16, 14, 16, 14)
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(0, 14, 0, 14) })
             list.addView(note(str(R.string.settings_token_pc_done)))
-            place(list, 20, 62, 276, 280)
+            place(list, 20, 54, 392, 242)
         }
-        tile(620, 94, 316, 362, str(R.string.settings_token_here)) {
-            place(note(str(R.string.settings_token_here_how)).apply { gravity = Gravity.TOP }, 20, 62, 276, 130)
-            place(context.pill(str(R.string.settings_token_enter), 20, 282) { enterToken() }, 16, 288, 282, 58)
+        tile(24, 394, 432, 234, str(R.string.settings_token_here)) {
+            place(note(str(R.string.settings_token_here_how)).apply { gravity = Gravity.TOP }, 20, 54, 392, 100)
+            place(context.pill(str(R.string.settings_token_enter), 20, 400) { enterToken() }, 16, 164, 400, 56)
         }
     }
 
@@ -826,14 +834,14 @@ internal class SettingsView(
         dialogs.visibility = View.VISIBLE
         dialogs.addView(FrameLayout(context).apply {
             background = shape(0xFF1A2547.toInt(), 36f, 0x33FFFFFF)
-            place(context.text(hanging(title), 29, bold = true, lines = 2).fit(510, 22), 34, 32, 512, 44)
-            place(context.text(body, 20, Tone.text2, lines = 3, lineHeight = 32, gravity = Gravity.TOP), 34, 90, 512, 100)
-            place(context.pill(str(R.string.settings_dialog_no), 22, 248) { dismissDialog() }, 34, 202, 248, 64)
-            place(context.pill(label, 22, 248, style) {
+            place(context.text(hanging(title), 29, bold = true, lines = 2, lineHeight = 36).fit(376, 22), 28, 24, 376, 76)
+            place(context.text(body, 20, Tone.text2, lines = 5, lineHeight = 31, gravity = Gravity.TOP), 28, 106, 376, 158)
+            place(context.pill(str(R.string.settings_dialog_no), 22, 182) { dismissDialog() }, 28, 276, 182, 62)
+            place(context.pill(label, 22, 182, style) {
                 dismissDialog()
                 action()
-            }, 298, 202, 248, 64)
-        }, LayoutParams(580, 296, Gravity.CENTER))
+            }, 222, 276, 182, 62)
+        }, LayoutParams(Screen.INNER, 362, Gravity.CENTER))
     }
 
     private fun confirmReset() =
@@ -852,6 +860,8 @@ internal class SettingsView(
 
     private companion object {
         const val TOUCH_MS = 220L
+        const val NOTE_W = 196
+        const val ROWS = 3
         const val HIT_MS = 1_200L
     }
 }
@@ -952,6 +962,6 @@ private class PairingClock(context: Context, private val seconds: Int) : View(co
         val sweep = 360f * seconds / 600f
         canvas.drawArc(4f, 4f, width - 4f, width - 4f, 270f - sweep, sweep, false, paint)
         paint.style = Paint.Style.FILL
-        drawNumber(canvas, paint, c, c, String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60), 58f)
+        drawNumber(canvas, paint, c, c, String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60), 48f)
     }
 }
