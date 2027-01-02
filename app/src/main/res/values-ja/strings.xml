@@ -3,6 +3,9 @@
     <string name="notif_channel_name">Echo Muse 常駐サービス</string>
     <string name="notif_channel_desc">ウェイクワード待受と Muse 接続を維持します</string>
     <string name="notif_content_text">Muse スマートディスプレイ待受中</string>
+    <string name="notif_open_channel_name">Echo Muse の起動案内</string>
+    <string name="notif_open_title">Echo Muse を開いてください</string>
+    <string name="notif_open_text">タップして開くと、待ち受けを始めます</string>
 
     <string name="chat_main">メイン</string>
     <string name="chat_main_full">メインチャット</string>
@@ -101,6 +104,11 @@
     <string name="settings_group_chat">会話</string>
     <string name="settings_group_wake">ウェイクワード</string>
     <string name="settings_group_link">接続</string>
+    <string name="settings_group_device">端末</string>
+    <string name="settings_device_title">Echo Muse の外へ</string>
+    <string name="settings_open_android">Android の設定を開く</string>
+    <string name="settings_open_launcher">ほかのアプリ（Bitpit）を開く</string>
+    <string name="settings_open_failed">開けませんでした</string>
     <string name="settings_action_repair">再ペアリング</string>
     <string name="settings_row_token">SDKトークン</string>
     <string name="settings_action_change">変更</string>

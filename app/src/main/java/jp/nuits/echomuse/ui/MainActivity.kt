@@ -59,6 +59,7 @@ import jp.nuits.echomuse.service.CallPhase
 import jp.nuits.echomuse.service.CommandPermissions
 import jp.nuits.echomuse.service.EchoMuseRuntime
 import jp.nuits.echomuse.service.EchoMuseService
+import jp.nuits.echomuse.service.HomeEntry
 import jp.nuits.echomuse.service.EchoMuseUiState
 import jp.nuits.echomuse.service.ErrorSeverity
 import jp.nuits.echomuse.service.MediaAccessService
@@ -67,6 +68,7 @@ import jp.nuits.echomuse.service.Turn
 import jp.nuits.echomuse.service.callTurn
 import jp.nuits.muse.protocol.AvatarAssets
 import java.time.LocalDateTime
+import java.lang.ref.WeakReference
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -135,14 +137,19 @@ class MainActivity : Activity() {
     companion object {
         private val TIME_FMT = DateTimeFormatter.ofPattern("HH:mm")
         private const val REQ_PERMISSIONS = 2001
+
+        /** The one instance that draws. A home screen and an app task could otherwise hold one each. */
+        private var current = WeakReference<MainActivity>(null)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (handOverToHome()) return
+        current.get()?.finishAndRemoveTask()
+        current = WeakReference(this)
         ensureScreenUnlockedAndAwake()
 
         EchoMuseRuntime.initialize(this)
-        EchoMuseService.start(this)
 
         buildLayout()
         applyImmersiveFullscreen()
@@ -164,6 +171,18 @@ class MainActivity : Activity() {
         }
     }
 
+    /** While Echo Muse is the home app, its icon and notifications lead to the home screen. */
+    private fun handOverToHome(): Boolean {
+        if (intent?.hasCategory(Intent.CATEGORY_HOME) == true || !HomeEntry.isHome(this)) return false
+        try {
+            startActivity(HomeEntry.homeIntent(this))
+        } catch (_: ActivityNotFoundException) {
+            return false
+        }
+        finishAndRemoveTask()
+        return true
+    }
+
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         ensureScreenUnlockedAndAwake()
@@ -174,7 +193,12 @@ class MainActivity : Activity() {
         setShowWhenLocked(true)
         setTurnScreenOn(true)
         getSystemService(KeyguardManager::class.java)?.requestDismissKeyguard(this, null)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    private fun applyKeepScreenOn(keep: Boolean) {
+        val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        if ((window.attributes.flags and flag != 0) == keep) return
+        if (keep) window.addFlags(flag) else window.clearFlags(flag)
     }
 
     override fun onResume() {
@@ -182,6 +206,7 @@ class MainActivity : Activity() {
         resumed = true
         renderState(EchoMuseRuntime.state.value)
         applyImmersiveFullscreen()
+        EchoMuseService.start(this)
         EchoMuseRuntime.refreshPermissions()
         val permissions = EchoMuseRuntime.commandPermissions
         permissions.openSettings = ::openCommandSettings
@@ -292,7 +317,10 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         releaseClip()
-        EchoMuseRuntime.attachVideoSurface(null)
+        if (current.get() === this) {
+            current.clear()
+            EchoMuseRuntime.attachVideoSurface(null)
+        }
         callLiveSurface?.release()
         callLiveSurface = null
         clockJob?.cancel()
@@ -607,7 +635,7 @@ class MainActivity : Activity() {
                 }
 
                 override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-                    EchoMuseRuntime.attachVideoSurface(null)
+                    if (current.get() === this@MainActivity) EchoMuseRuntime.attachVideoSurface(null)
                     callLiveSurface?.release()
                     callLiveSurface = null
                     return true
@@ -684,6 +712,7 @@ class MainActivity : Activity() {
 
     private fun renderState(st: EchoMuseUiState) {
         if (rendering) return
+        applyKeepScreenOn(st.keepsScreenOn)
         rendering = true
         try {
             renderStateLocked(st)

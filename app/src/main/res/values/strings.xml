@@ -4,6 +4,9 @@
     <string name="notif_channel_name">Echo Muse Resident Service</string>
     <string name="notif_channel_desc">Maintains wake-word listening and Muse connection</string>
     <string name="notif_content_text">Muse smart display standing by</string>
+    <string name="notif_open_channel_name">Echo Muse Start Prompt</string>
+    <string name="notif_open_title">Open Echo Muse</string>
+    <string name="notif_open_text">Tap to open and start listening</string>
 
     <string name="chat_main">Main</string>
     <string name="chat_main_full">Main Chat</string>
@@ -102,6 +105,11 @@
     <string name="settings_group_chat">Conversation</string>
     <string name="settings_group_wake">Wake word</string>
     <string name="settings_group_link">Connection</string>
+    <string name="settings_group_device">Device</string>
+    <string name="settings_device_title">Leave Echo Muse</string>
+    <string name="settings_open_android">Open Android settings</string>
+    <string name="settings_open_launcher">Open other apps (Bitpit)</string>
+    <string name="settings_open_failed">Could not open it</string>
     <string name="settings_action_repair">Re-pair</string>
     <string name="settings_row_token">SDK token</string>
     <string name="settings_action_change">Change</string>

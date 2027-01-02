@@ -15,6 +15,7 @@ import android.content.res.Configuration
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
@@ -300,8 +301,7 @@ object EchoMuseRuntime {
     )
     private val preRollBuffer = PreRollFrameBuffer()
     private val wakeCalls = WakeCallGuard()
-    @Volatile
-    private var screenOff = false
+    private val screenOn = MutableStateFlow(true)
     internal var wakeEngine: WakeEngine? = null
         private set
 
@@ -460,6 +460,7 @@ object EchoMuseRuntime {
         preRollBuffer = preRollBuffer,
         wakeCalls = wakeCalls,
         wakeEngine = ::requireWakeEngine,
+        screenOn = screenOn,
         isCallActive = { isCallActive },
         canListen = { closingCallJob?.isCompleted != false && !pendingEndCalls.paused && _state.value.naming == null },
         muteCallInput = { captureStart, now ->
@@ -1723,14 +1724,7 @@ ${WakeCommandController.deviceGuideSection(s(R.string.wake_default, "Hey Muse"))
         } catch (_: Exception) {
         }
         try {
-            val launch = Intent(ctx, MainActivity::class.java).apply {
-                addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
-                )
-            }
-            ctx.startActivity(launch)
+            ctx.startActivity(HomeEntry.frontIntent(ctx))
         } catch (_: Exception) {
         }
     }
@@ -2461,17 +2455,17 @@ ${WakeCommandController.deviceGuideSection(s(R.string.wake_default, "Hey Muse"))
             IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) },
         )
         // Initial guess only. isInteractive stayed true while the R1 was dozing, so broadcasts decide from here on.
-        screenOff = (ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive == false
+        screenOn.value = (ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive != false
     }
 
     internal fun onScreenBroadcast(action: String?) {
         when (action) {
-            Intent.ACTION_SCREEN_OFF -> screenOff = true
-            Intent.ACTION_SCREEN_ON -> screenOff = false
+            Intent.ACTION_SCREEN_OFF -> screenOn.value = false
+            Intent.ACTION_SCREEN_ON -> screenOn.value = true
         }
     }
 
-    internal fun isScreenOn(): Boolean = !screenOff
+    internal fun isScreenOn(): Boolean = screenOn.value
 
     /** Only the power button may wake the device, so a detection while the screen is off is dropped. */
     internal fun reactToWakeWord(isScreenOn: () -> Boolean, startCall: () -> Unit): Boolean {
@@ -2497,27 +2491,97 @@ class EchoMuseService : Service() {
     companion object {
         const val CHANNEL_ID = "echomuse_resident"
         const val NOTIFICATION_ID = 1001
+        private const val OPEN_CHANNEL_ID = "echomuse_open"
+        private const val OPEN_NOTIFICATION_ID = 1002
 
+        /** True while the service is in the foreground. Used on the main thread only. */
+        private var inForeground = false
+        internal val isRunning get() = inForeground
+
+        /**
+         * Call only while the app is on screen. From Android 14 a microphone service cannot be started from the
+         * background, which includes BOOT_COMPLETED.
+         */
         fun start(context: Context) {
-            val intent = Intent(context, EchoMuseService::class.java)
-            context.startForegroundService(intent)
+            if (inForeground) return
+            if (Build.VERSION.SDK_INT >= 34 &&
+                context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+            ) {
+                return
+            }
+            try {
+                context.startForegroundService(Intent(context, EchoMuseService::class.java))
+            } catch (e: IllegalStateException) {
+                Log.w("EchoMuse", "Service start refused: ${e.message}")
+                showOpenPrompt(context)
+            }
         }
+
+        /** Asks the user to open the app, because listening can only begin from the screen. */
+        fun showOpenPrompt(context: Context) {
+            val nm = context.getSystemService(NotificationManager::class.java) ?: return
+            nm.createNotificationChannel(
+                NotificationChannel(
+                    OPEN_CHANNEL_ID,
+                    context.getString(R.string.notif_open_channel_name),
+                    NotificationManager.IMPORTANCE_DEFAULT,
+                ).apply { setSound(null, null) },
+            )
+            nm.notify(
+                OPEN_NOTIFICATION_ID,
+                Notification.Builder(context, OPEN_CHANNEL_ID)
+                    .setContentTitle(context.getString(R.string.notif_open_title))
+                    .setContentText(context.getString(R.string.notif_open_text))
+                    .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                    .setContentIntent(openAppIntent(context))
+                    .setAutoCancel(true)
+                    .build(),
+            )
+        }
+
+        private fun openAppIntent(context: Context): PendingIntent = PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
     }
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        startForeground(NOTIFICATION_ID, buildNotification())
-        EchoMuseRuntime.initialize(this)
+    }
+
+    /** Android also restarts a sticky service in the background, where the microphone type is refused. */
+    private fun enterForeground(): Boolean {
+        if (inForeground) return true
+        try {
+            startForeground(NOTIFICATION_ID, buildNotification())
+        } catch (e: SecurityException) {
+            Log.w("EchoMuse", "Microphone service refused: ${e.message}")
+            return false
+        } catch (e: IllegalStateException) {
+            Log.w("EchoMuse", "Foreground service refused: ${e.message}")
+            return false
+        }
+        inForeground = true
+        getSystemService(NotificationManager::class.java)?.cancel(OPEN_NOTIFICATION_ID)
+        return true
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!enterForeground()) {
+            showOpenPrompt(this)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         EchoMuseRuntime.initialize(this)
         EchoMuseRuntime.refreshPermissions()
         return START_STICKY
     }
 
     override fun onDestroy() {
+        inForeground = false
         EchoMuseRuntime.closeSoundPlayer()
         super.onDestroy()
     }
@@ -2525,8 +2589,10 @@ class EchoMuseService : Service() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         createNotificationChannel()
-        if (android.os.Build.VERSION.SDK_INT < 33 ||
-            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (inForeground && (
+                Build.VERSION.SDK_INT < 33 ||
+                    checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                )
         ) {
             getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, buildNotification())
         }
@@ -2549,17 +2615,11 @@ class EchoMuseService : Service() {
     }
 
     private fun buildNotification(): Notification {
-        val pi = PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
         return Notification.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(getString(R.string.notif_content_text))
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentIntent(pi)
+            .setContentIntent(openAppIntent(this))
             .setOngoing(true)
             .build()
     }
@@ -2573,6 +2633,8 @@ class AdminCommandReceiver : BroadcastReceiver() {
         const val ACTION_START_CALL = "jp.nuits.echomuse.ACTION_START_CALL"
         const val ACTION_HANGUP = "jp.nuits.echomuse.ACTION_HANGUP"
         const val ACTION_TOGGLE_WAKEWORD = "jp.nuits.echomuse.ACTION_TOGGLE_WAKEWORD"
+        /** ADB cannot enable a single component of an app, so the app does it for its home entry. */
+        const val ACTION_SET_HOME_ENTRY = "jp.nuits.echomuse.ACTION_SET_HOME_ENTRY"
 
         internal fun startCall(intent: Intent, start: (String?) -> Boolean): Boolean {
             if (!intent.hasExtra("thread_id")) return start(null)
@@ -2583,6 +2645,18 @@ class AdminCommandReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent?) {
         val act = intent?.action ?: return
+        if (act == ACTION_SET_HOME_ENTRY) {
+            if (!intent.hasExtra("enabled")) {
+                resultCode = 1
+                resultData = "ERROR: --ez enabled true|false is required"
+                return
+            }
+            val enabled = intent.getBooleanExtra("enabled", false)
+            HomeEntry.setOffered(context, enabled)
+            resultCode = 0
+            resultData = "OK: homeEntry=$enabled"
+            return
+        }
         EchoMuseRuntime.initialize(context)
         when (act) {
             ACTION_SET_TOKEN -> {
@@ -2636,7 +2710,11 @@ class AdminCommandReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action == Intent.ACTION_BOOT_COMPLETED) {
-            EchoMuseService.start(context)
+            // As the home app, Android opens MainActivity by itself. The service may also be running already.
+            if (HomeEntry.isHome(context) || EchoMuseService.isRunning) return
+            // The service starts from MainActivity. Android may silently block this launch, so the prompt is
+            // shown first and removed once the service is running.
+            EchoMuseService.showOpenPrompt(context)
             try {
                 context.startActivity(
                     Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

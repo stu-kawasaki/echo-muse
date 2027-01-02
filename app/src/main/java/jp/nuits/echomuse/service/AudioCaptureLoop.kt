@@ -15,6 +15,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -141,6 +144,7 @@ internal class AudioCaptureLoop(
     private val preRollBuffer: PreRollFrameBuffer,
     private val wakeCalls: WakeCallGuard,
     private val wakeEngine: () -> WakeEngine,
+    private val screenOn: StateFlow<Boolean>,
     private val isCallActive: () -> Boolean,
     private val canListen: () -> Boolean,
     private val muteCallInput: (captureStartElapsedMs: Long, nowElapsedMs: Long) -> Boolean = { _, _ -> false },
@@ -156,6 +160,28 @@ internal class AudioCaptureLoop(
     val inputLatencyMs: Long
         get() = activeRecord?.inputLatencyMs ?: 0L
 
+    /**
+     * With the screen off a detection is dropped anyway, and an open microphone keeps the device from sleeping.
+     * A call keeps recording whatever the screen does.
+     */
+    internal fun mayCapture(): Boolean = screenOn.value || isCallActive()
+
+    /** Every call updates [_state] after it becomes active, so it also ends this wait while the screen is off. */
+    internal suspend fun awaitCaptureAllowed() {
+        combine(screenOn, _state) { _, _ -> }.first { mayCapture() }
+    }
+
+    private fun markListeningStopped() {
+        _state.update { state ->
+            val test = state.wakeTest
+            state.copy(
+                wakeListeningActive = false,
+                wakeTestSettling = false,
+                wakeTest = if (test?.running == true) test.copy(running = false, failed = true) else test,
+            )
+        }
+    }
+
     fun ensureAudioLoop() {
         if (audioLoopJob?.isActive == true) return
         audioLoopJob = scope.launch {
@@ -164,6 +190,10 @@ internal class AudioCaptureLoop(
                 if (!_state.value.hasMicPermission) {
                     _state.update { it.copy(wakeListeningActive = false) }
                     delay(2000L)
+                    continue
+                }
+                if (!mayCapture()) {
+                    awaitCaptureAllowed()
                     continue
                 }
                 var record: AndroidMic24kCapture? = null
@@ -197,7 +227,7 @@ internal class AudioCaptureLoop(
                         standardDetector = null
                     }
 
-                    while (isActive && _state.value.hasMicPermission) {
+                    while (isActive && _state.value.hasMicPermission && mayCapture()) {
                         val generation = wakeCalls.generation
                         val captured = record.nextCapturedFrame()
                         val nowElapsed = SystemClock.elapsedRealtime()
@@ -510,19 +540,17 @@ internal class AudioCaptureLoop(
                             onWake(generation)
                         }
                     }
+                    if (!mayCapture()) {
+                        if (engine.isCaptureActive) engine.cancelActiveCapture(IllegalStateException("Screen is off"))
+                        markListeningStopped()
+                        Log.i("EchoMuse", "Microphone released: screen is off")
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     engine.cancelActiveCapture(e)
                     Log.w("EchoMuse", "Audio capture loop restarting after error: ${e.message}")
-                    _state.update { state ->
-                        val test = state.wakeTest
-                        state.copy(
-                            wakeListeningActive = false,
-                            wakeTestSettling = false,
-                            wakeTest = if (test?.running == true) test.copy(running = false, failed = true) else test,
-                        )
-                    }
+                    markListeningStopped()
                     delay(1500L)
                 } finally {
                     if (activeRecord === record) {

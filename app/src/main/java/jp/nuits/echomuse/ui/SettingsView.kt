@@ -1,5 +1,6 @@
 package jp.nuits.echomuse.ui
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
@@ -28,6 +29,7 @@ import jp.nuits.echomuse.service.ChatAction
 import jp.nuits.echomuse.service.ChatTargets
 import jp.nuits.echomuse.service.EchoMuseRuntime
 import jp.nuits.echomuse.service.EchoMuseUiState
+import jp.nuits.echomuse.service.HomeEntry
 import jp.nuits.echomuse.service.Turn
 import jp.nuits.echomuse.service.primaryCustomProfile
 import jp.nuits.muse.protocol.CommandFailure
@@ -50,7 +52,7 @@ internal class SettingsView(
     private val onOpenChanged: () -> Unit = {},
 ) : FrameLayout(context) {
     enum class Page(val parent: Page? = null) {
-        TALK, WAKE, LINK, TRY(WAKE), VOICES(WAKE), PAIR(LINK), TOKEN(LINK);
+        TALK, WAKE, LINK, DEVICE, TRY(WAKE), VOICES(WAKE), PAIR(LINK), TOKEN(LINK);
 
         val menu: Page get() = parent ?: this
     }
@@ -207,6 +209,7 @@ internal class SettingsView(
                 Page.TALK -> body.buildTalk(st)
                 Page.WAKE -> body.buildWake(st)
                 Page.LINK -> body.buildLink(st)
+                Page.DEVICE -> body.buildDevice()
                 Page.TRY -> body.buildTry()
                 Page.VOICES -> body.buildVoices(st)
                 Page.PAIR -> body.buildPairing(st)
@@ -237,21 +240,23 @@ internal class SettingsView(
                 if (st.wakeDataError) str(R.string.settings_wake_stopped) else word + separator + sens,
             Triple(Page.LINK, R.drawable.ic_link, str(R.string.settings_group_link)) to
                 if (st.canTalkWithMuse) str(R.string.settings_linked) else st.linkStatusText,
+            Triple(Page.DEVICE, R.drawable.ic_gear, str(R.string.settings_group_device)) to "",
         ).forEachIndexed { i, (item, summary) ->
             val (target, image, name) = item
+            val (x, w) = TABS[i]
             val on = page.menu == target
             val warn = (target == Page.WAKE && st.wakeDataError) || (target == Page.LINK && !st.canTalkWithMuse)
             val row = FrameLayout(context).apply {
                 background = if (on) shape(0x24FFFFFF, 24f, 0x38FFFFFF) else shape(0, 24f)
-                place(context.icon(image, if (warn) Tone.amber else if (on) Tone.mint else Tone.text2), 55, 7, 28, 28)
-                place(context.text(name, 18, if (on) Color.WHITE else Tone.text2, bold = true, gravity = Gravity.CENTER).fit(130), 4, 38, 130, 26)
+                place(context.icon(image, if (warn) Tone.amber else if (on) Tone.mint else Tone.text2), (w - 28) / 2, 7, 28, 28)
+                place(context.text(name, 18, if (on) Color.WHITE else Tone.text2, bold = true, gravity = Gravity.CENTER).fit(w - 8), 4, 38, w - 8, 26)
                 isSelected = on
-                contentDescription = "$name $summary"
+                contentDescription = "$name $summary".trim()
                 setOnClickListener { go(target) }
             }
-            menu.place(row, 24 + i * 147, 72, 138, 70)
+            menu.place(row, x, 72, w, 70)
             // The tabs have no room for the values, so the header shows those of the open one.
-            if (on) menu.place(
+            if (on && summary.isNotEmpty()) menu.place(
                 context.text(summary, 18, if (warn) Tone.amber else Tone.text2, gravity = Gravity.END or Gravity.CENTER_VERTICAL), 212, 12, 244, 54,
             )
         }
@@ -760,6 +765,24 @@ internal class SettingsView(
         )
     }
 
+    /** The ways out of Echo Muse. As the home app it has no app list of its own. */
+    private fun FrameLayout.buildDevice() = tile(24, 150, 432, 212, str(R.string.settings_device_title)) {
+        place(context.pill(str(R.string.settings_open_android), 20, 400, tail = R.drawable.ic_next) {
+            leaveTo(Intent(Settings.ACTION_SETTINGS))
+        }, 16, 62, 400, 60)
+        place(context.pill(str(R.string.settings_open_launcher), 20, 400, tail = R.drawable.ic_next) {
+            leaveTo(context.packageManager.getLaunchIntentForPackage(HomeEntry.OTHER_LAUNCHER))
+        }, 16, 134, 400, 60)
+    }
+
+    private fun leaveTo(target: Intent?) {
+        try {
+            if (target != null) return context.startActivity(target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: ActivityNotFoundException) {
+        }
+        toast(str(R.string.settings_open_failed))
+    }
+
     private fun faceOrb(linked: Boolean) = FrameLayout(context).apply {
         background = shape(if (linked) Tone.mint else Turn.WARN.color, 99f)
         addView(FaceView(context, gray = !linked), LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(5, 5, 5, 5) })
@@ -860,6 +883,8 @@ internal class SettingsView(
 
     private companion object {
         const val TOUCH_MS = 220L
+        /** Left edge and width of each tab. The names differ too much in length for equal widths. */
+        val TABS = listOf(24 to 112, 140 to 130, 274 to 100, 378 to 78)
         const val NOTE_W = 196
         const val ROWS = 3
         const val HIT_MS = 1_200L

@@ -93,6 +93,20 @@ data class EchoMuseUiState(
     val canTalkWithMuse: Boolean
         get() = isPaired && linkConnected && suspendedVmId == null
 
+    /**
+     * Whether the screen must stay on without any touch. Otherwise the system screen timeout applies, which every
+     * touch, key and wheel step restarts.
+     */
+    internal val keepsScreenOn: Boolean
+        get() = callPhase != CallPhase.IDLE ||
+            naming != null ||
+            // Voice recording and wake-word tests are done by speaking.
+            wakeTuning ||
+            // The user is busy on the phone, and the window closes by itself.
+            pairingWindowOpen ||
+            // Sleep would stall the training.
+            trainingPercent != null
+
     val effectiveStage: ScreenStage
         get() = when {
             naming != null -> ScreenStage.STANDBY
