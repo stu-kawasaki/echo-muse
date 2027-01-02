@@ -200,6 +200,8 @@ object EchoMuseRuntime {
                 wakeGeneration != null -> WAKE_CALL_INITIAL_SILENCE_MS
                 else -> MANUAL_CALL_INITIAL_SILENCE_MS
             },
+            normalTimeoutMs = CALL_NORMAL_SILENCE_MS,
+            questionTimeoutMs = CALL_QUESTION_SILENCE_MS,
         )
 
     private fun isMediaMuted(): Boolean {
@@ -266,9 +268,11 @@ object EchoMuseRuntime {
     private const val CUE_ECHO_TAIL_MS = 80L
     private const val SOUND_ECHO_TAIL_MS = 220L
     private const val ENROLLMENT_HANDOFF_REASON = "enrollment_handoff"
-    private const val WAKE_CALL_INITIAL_SILENCE_MS = 5_000L
-    private const val MANUAL_CALL_INITIAL_SILENCE_MS = 7_000L
+    private const val WAKE_CALL_INITIAL_SILENCE_MS = 30_000L
+    private const val MANUAL_CALL_INITIAL_SILENCE_MS = 30_000L
     private const val NAMING_INITIAL_SILENCE_MS = 20_000L
+    private const val CALL_NORMAL_SILENCE_MS = 30_000L
+    private const val CALL_QUESTION_SILENCE_MS = 30_000L
     private const val NAME_SET = "name.set"
     private const val NAMING_LINK_WAIT_MS = 10_000L
     private const val NAMING_REPLY_TIMEOUT_MS = 20_000L

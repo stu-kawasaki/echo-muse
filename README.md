@@ -151,7 +151,7 @@ The local name is used only on this device and is separate from the title in Mus
 
 ### If you cannot change the chat destination by voice
 
-Voice and tap activation use the same silence timer. To pick up quiet speech after the wake word as well, the app does not use the SDK's separate 5-second false-wake check. If there is no speech or response, the call ends about 7 seconds after connecting.
+Voice and tap activation use the same silence timer. To pick up quiet speech after the wake word as well, the app does not use the SDK's separate 5-second false-wake check. If there is no speech or response, the call ends about 30 seconds after connecting.
 
 In **Settings → Wake word → Try it out**, say the active phrase as often as you like. The device keeps the audio local and does not start a call while this screen is open. “Hey Muse” uses the highest eligible five-inference average. A custom phrase requires two consecutive scores above the threshold. Lowering the threshold makes detection easier and may cause accidental calls. A change takes effect right away.
 

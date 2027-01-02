@@ -348,9 +348,23 @@ class DeviceControlsTest {
         )
     }
 
-    @Test fun wakeTriggeredCallsUseShorterInitialSilenceTimeoutThanManualCalls() {
-        assertEquals(5_000L, EchoMuseRuntime.callSilenceConfigFor(wakeGeneration = 1L).initialTimeoutMs)
-        assertEquals(7_000L, EchoMuseRuntime.callSilenceConfigFor(wakeGeneration = null).initialTimeoutMs)
+    @Test fun wakeAndManualCallsWaitThirtySecondsForTheFirstWords() {
+        assertEquals(30_000L, EchoMuseRuntime.callSilenceConfigFor(wakeGeneration = 1L).initialTimeoutMs)
+        assertEquals(30_000L, EchoMuseRuntime.callSilenceConfigFor(wakeGeneration = null).initialTimeoutMs)
+    }
+
+    @Test fun namingCallsKeepTheirOwnInitialSilenceTimeout() {
+        listOf(1L, null).forEach { wakeGeneration ->
+            assertEquals(20_000L, EchoMuseRuntime.callSilenceConfigFor(wakeGeneration, naming = true).initialTimeoutMs)
+        }
+    }
+
+    @Test fun wakeAndManualCallsWaitThirtySecondsAfterAnyReply() {
+        listOf(1L, null).forEach { wakeGeneration ->
+            val config = EchoMuseRuntime.callSilenceConfigFor(wakeGeneration)
+            assertEquals(30_000L, config.normalTimeoutMs)
+            assertEquals(30_000L, config.questionTimeoutMs)
+        }
     }
 
     @Test fun wakeCommandControllerRoutesEnrollmentRenameAndRetrainOnRemove() {
